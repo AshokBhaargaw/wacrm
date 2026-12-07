@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCan } from "@/hooks/use-can";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
@@ -16,6 +17,7 @@ import type {
   MessageTemplate,
   Profile,
   InteractiveMessagePayload,
+  ScheduledMessage,
 } from "@/types";
 import {
   MessageSquare,
@@ -51,6 +53,8 @@ import {
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
+import { ScheduledMessagesBar } from "./scheduled-messages-bar";
+import { ScheduleMessageDialog } from "./schedule-message-dialog";
 import { buildReplyPreview } from "./reply-quote";
 import {
   renderTemplateBody,
@@ -191,8 +195,10 @@ export function MessageThread({
   const locale = useLocale();
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
+  const tScheduled = useTranslations("Inbox.scheduled");
 
   const { user } = useAuth();
+  const canSend = useCan("send-messages");
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -206,6 +212,10 @@ export function MessageThread({
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profilesVersion, setProfilesVersion] = useState(0);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
+  const [scheduledMessages, setScheduledMessages] = useState<ScheduledMessage[]>([]);
+  const [busyScheduledIds, setBusyScheduledIds] = useState<Set<string>>(() => new Set());
+  const [reschedulingItem, setReschedulingItem] = useState<ScheduledMessage | null>(null);
+  const [scheduledDueTick, setScheduledDueTick] = useState(0);
   const [sentTemplates, setSentTemplates] = useState<MessageTemplate[]>([]);
   const sentTemplateNames = useMemo(
     () => templateNamesInMessages(messages).join("\n"),
@@ -293,20 +303,30 @@ export function MessageThread({
 
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
-    if (!messages.length) return { expired: false, remaining: "" };
+    if (!messages.length) {
+      return { expired: false, remaining: "", expiresAt: null as Date | null };
+    }
 
     // Find last customer message
     const lastCustomerMsg = [...messages]
       .reverse()
       .find((m) => m.sender_type === "customer");
 
-    if (!lastCustomerMsg) return { expired: true, remaining: tTimer("noCustomerMessages") };
+    if (!lastCustomerMsg) {
+      return {
+        expired: true,
+        remaining: tTimer("noCustomerMessages"),
+        expiresAt: null as Date | null,
+      };
+    }
 
-    const hoursSince = differenceInHours(new Date(), new Date(lastCustomerMsg.created_at));
+    const lastAt = new Date(lastCustomerMsg.created_at);
+    const expiresAt = new Date(lastAt.getTime() + 24 * 60 * 60 * 1000);
+    const hoursSince = differenceInHours(new Date(), lastAt);
     const expired = hoursSince >= 24;
 
     if (expired) {
-      return { expired: true, remaining: tTimer("expired") };
+      return { expired: true, remaining: tTimer("expired"), expiresAt };
     }
 
     const hoursLeft = 24 - hoursSince;
@@ -315,7 +335,7 @@ export function MessageThread({
         ? tTimer("xhRemaining", { hours: Math.floor(hoursLeft) })
         : tTimer("xmRemaining", { minutes: Math.floor(hoursLeft * 60) });
 
-    return { expired, remaining };
+    return { expired, remaining, expiresAt };
   }, [messages, tTimer]);
 
   // Store latest callback in a ref so fetchMessages doesn't need to
@@ -538,7 +558,162 @@ export function MessageThread({
   // a quote pulled from conversation A shouldn't bleed into conversation B.
   useEffect(() => {
     setReplyTo(null);
+    setReschedulingItem(null);
   }, [conversationId]);
+
+  // Fetch scheduled messages for this conversation.
+  useEffect(() => {
+    if (!conversationId) {
+      setScheduledMessages([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/whatsapp/scheduled?conversation_id=${encodeURIComponent(conversationId)}`,
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && Array.isArray(data.scheduled_messages)) {
+          setScheduledMessages(data.scheduled_messages as ScheduledMessage[]);
+        }
+      } catch {
+        // Non-fatal: thread still functions without scheduled queue banner.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, resyncToken]);
+
+  // Realtime sync for scheduled_messages so cron delivery / teammate edits
+  // immediately update the queued banner.
+  useEffect(() => {
+    if (!conversationId) return;
+    const supabase = createClient();
+    const isVisibleStatus = (s: string) =>
+      s === "pending" || s === "processing" || s === "failed";
+    const sortByTime = (rows: ScheduledMessage[]) =>
+      rows
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(a.scheduled_at).getTime() -
+            new Date(b.scheduled_at).getTime(),
+        );
+
+    const channel = supabase
+      .channel(`scheduled:${conversationId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "scheduled_messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const row = payload.new as ScheduledMessage;
+          if (!isVisibleStatus(row.status)) return;
+          setScheduledMessages((prev) =>
+            prev.some((m) => m.id === row.id) ? prev : sortByTime([...prev, row]),
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "scheduled_messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const row = payload.new as ScheduledMessage;
+          setScheduledMessages((prev) => {
+            const without = prev.filter((m) => m.id !== row.id);
+            return isVisibleStatus(row.status)
+              ? sortByTime([...without, row])
+              : without;
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "scheduled_messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const old = payload.old as Partial<ScheduledMessage>;
+          if (!old?.id) return;
+          setScheduledMessages((prev) => prev.filter((m) => m.id !== old.id));
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [conversationId]);
+
+  // Client-side due trigger for the active thread: fires when the earliest
+  // pending scheduled message reaches its scheduled_at (or immediately if
+  // already due) so open sessions deliver on time even without an external cron.
+  const nextPendingScheduledAt = useMemo(() => {
+    const pending = scheduledMessages.find((m) => m.status === "pending");
+    return pending?.scheduled_at ?? null;
+  }, [scheduledMessages]);
+
+  useEffect(() => {
+    if (!conversationId || !canSend || !nextPendingScheduledAt) return;
+    let cancelled = false;
+    const targetMs = new Date(nextPendingScheduledAt).getTime();
+    if (Number.isNaN(targetMs)) return;
+
+    const MAX_SLICE_MS = 60 * 60 * 1000;
+    const rawDelay = Math.max(0, targetMs - Date.now());
+    const waitMs = Math.min(rawDelay, MAX_SLICE_MS);
+
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      if (rawDelay > MAX_SLICE_MS) {
+        setScheduledDueTick((n) => n + 1);
+        return;
+      }
+      try {
+        const res = await fetch("/api/whatsapp/scheduled/process", {
+          method: "POST",
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && (data.processed ?? 0) > 0) {
+          const listRes = await fetch(
+            `/api/whatsapp/scheduled?conversation_id=${encodeURIComponent(conversationId)}`,
+          );
+          if (listRes.ok && !cancelled) {
+            const listData = await listRes.json().catch(() => ({}));
+            if (Array.isArray(listData.scheduled_messages)) {
+              setScheduledMessages(
+                listData.scheduled_messages as ScheduledMessage[],
+              );
+            }
+          }
+          onRefresh?.();
+        }
+      } catch {
+        // Non-fatal: background poller or cron will retry.
+      }
+    }, waitMs);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [conversationId, canSend, nextPendingScheduledAt, scheduledDueTick, onRefresh]);
 
   // Reset the server-side unread_count to 0 whenever an unread count
   // surfaces on the active conversation — covers both (a) opening a
@@ -838,6 +1013,206 @@ export function MessageThread({
       }
     },
     [conversation, onNewMessage, onUpdateMessage, t],
+  );
+
+  const upsertScheduledRow = useCallback((row: ScheduledMessage) => {
+    setScheduledMessages((prev) => {
+      const next = [...prev.filter((m) => m.id !== row.id), row];
+      return next.sort(
+        (a, b) =>
+          new Date(a.scheduled_at).getTime() -
+          new Date(b.scheduled_at).getTime(),
+      );
+    });
+  }, []);
+
+  const handleScheduleText = useCallback(
+    async (text: string, scheduledAtIso: string, replyToId?: string) => {
+      if (!conversation) return false;
+      try {
+        const res = await fetch("/api/whatsapp/scheduled", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversation_id: conversation.id,
+            message_type: "text",
+            content_text: text,
+            reply_to_message_id: replyToId,
+            scheduled_at: scheduledAtIso,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.scheduled_message) {
+          toast.error(
+            tScheduled("scheduleFailed", {
+              reason: data?.error || `HTTP ${res.status}`,
+            }),
+          );
+          return false;
+        }
+        upsertScheduledRow(data.scheduled_message as ScheduledMessage);
+        toast.success(tScheduled("scheduledToast"));
+        return true;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : t("networkError");
+        toast.error(tScheduled("scheduleFailed", { reason }));
+        return false;
+      }
+    },
+    [conversation, upsertScheduledRow, tScheduled, t],
+  );
+
+  const handleScheduleTemplate = useCallback(
+    async (
+      template: MessageTemplate,
+      values: {
+        body: string[];
+        headerText?: string;
+        buttonParams?: Record<number, string>;
+      },
+      scheduledAtIso: string,
+    ) => {
+      if (!conversation) return false;
+      const renderedBody = renderTemplateBody(template.body_text, values.body);
+      try {
+        const res = await fetch("/api/whatsapp/scheduled", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversation_id: conversation.id,
+            message_type: "template",
+            template_name: template.name,
+            template_language: template.language,
+            template_message_params: {
+              body: values.body,
+              headerText: values.headerText,
+              buttonParams: values.buttonParams,
+            },
+            template_params: values.body,
+            content_text: renderedBody,
+            scheduled_at: scheduledAtIso,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.scheduled_message) {
+          toast.error(
+            tScheduled("scheduleFailed", {
+              reason: data?.error || `HTTP ${res.status}`,
+            }),
+          );
+          return false;
+        }
+        upsertScheduledRow(data.scheduled_message as ScheduledMessage);
+        toast.success(tScheduled("scheduledToast"));
+        return true;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : t("networkError");
+        toast.error(tScheduled("scheduleFailed", { reason }));
+        return false;
+      }
+    },
+    [conversation, upsertScheduledRow, tScheduled, t],
+  );
+
+  const setScheduledBusy = useCallback((id: string, busy: boolean) => {
+    setBusyScheduledIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const handleSendScheduledNow = useCallback(
+    async (item: ScheduledMessage) => {
+      setScheduledBusy(item.id, true);
+      try {
+        const res = await fetch(`/api/whatsapp/scheduled/${item.id}/send`, {
+          method: "POST",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(
+            t("sendFailed", { reason: data?.error || `HTTP ${res.status}` }),
+          );
+          onRefresh?.();
+          return;
+        }
+        setScheduledMessages((prev) => prev.filter((m) => m.id !== item.id));
+        toast.success(tScheduled("sentNowToast"));
+        onRefresh?.();
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : t("networkError");
+        toast.error(t("sendFailed", { reason }));
+      } finally {
+        setScheduledBusy(item.id, false);
+      }
+    },
+    [setScheduledBusy, t, tScheduled, onRefresh],
+  );
+
+  const handleRescheduleConfirm = useCallback(
+    async (scheduledAtIso: string) => {
+      if (!reschedulingItem) return false;
+      setScheduledBusy(reschedulingItem.id, true);
+      try {
+        const res = await fetch(
+          `/api/whatsapp/scheduled/${reschedulingItem.id}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scheduled_at: scheduledAtIso }),
+          },
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.scheduled_message) {
+          toast.error(
+            tScheduled("rescheduleFailed", {
+              reason: data?.error || `HTTP ${res.status}`,
+            }),
+          );
+          return false;
+        }
+        upsertScheduledRow(data.scheduled_message as ScheduledMessage);
+        toast.success(tScheduled("rescheduledToast"));
+        return true;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : t("networkError");
+        toast.error(tScheduled("rescheduleFailed", { reason }));
+        return false;
+      } finally {
+        setScheduledBusy(reschedulingItem.id, false);
+      }
+    },
+    [reschedulingItem, setScheduledBusy, upsertScheduledRow, tScheduled, t],
+  );
+
+  const handleCancelScheduled = useCallback(
+    async (item: ScheduledMessage) => {
+      setScheduledBusy(item.id, true);
+      try {
+        const res = await fetch(`/api/whatsapp/scheduled/${item.id}`, {
+          method: "DELETE",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(
+            tScheduled("cancelFailed", {
+              reason: data?.error || `HTTP ${res.status}`,
+            }),
+          );
+          return;
+        }
+        setScheduledMessages((prev) => prev.filter((m) => m.id !== item.id));
+        toast.success(tScheduled("cancelledToast"));
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : t("networkError");
+        toast.error(tScheduled("cancelFailed", { reason }));
+      } finally {
+        setScheduledBusy(item.id, false);
+      }
+    },
+    [setScheduledBusy, tScheduled, t],
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1296,11 +1671,22 @@ export function MessageThread({
         }}
       />
 
+      {/* Queued scheduled messages for this conversation */}
+      <ScheduledMessagesBar
+        items={scheduledMessages}
+        busyIds={busyScheduledIds}
+        onSendNow={handleSendScheduledNow}
+        onReschedule={(item) => setReschedulingItem(item)}
+        onCancel={handleCancelScheduled}
+      />
+
       {/* Composer */}
       <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
+        sessionExpiresAt={sessionInfo.expiresAt}
         onSend={handleSend}
+        onSchedule={handleScheduleText}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
         onOpenTemplates={handleOpenTemplates}
@@ -1312,6 +1698,28 @@ export function MessageThread({
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
+        onSchedule={handleScheduleTemplate}
+      />
+
+      <ScheduleMessageDialog
+        open={Boolean(reschedulingItem)}
+        onOpenChange={(next) => {
+          if (!next) setReschedulingItem(null);
+        }}
+        title={tScheduled("rescheduleTitle")}
+        confirmLabel={tScheduled("confirmReschedule")}
+        previewText={
+          reschedulingItem?.content_text ??
+          reschedulingItem?.template_name ??
+          undefined
+        }
+        initialScheduledAt={reschedulingItem?.scheduled_at}
+        sessionExpiresAt={
+          reschedulingItem?.message_type === "template"
+            ? null
+            : sessionInfo.expiresAt
+        }
+        onConfirm={handleRescheduleConfirm}
       />
 
       {/* Full-size viewer for the thread's images/videos. Renders nothing

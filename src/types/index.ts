@@ -294,6 +294,37 @@ export interface MessageReaction {
   created_at: string;
 }
 
+export type ScheduledMessageStatus =
+  | 'pending'
+  | 'processing'
+  | 'sent'
+  | 'failed'
+  | 'cancelled';
+
+export interface ScheduledMessage {
+  id: string;
+  account_id: string;
+  conversation_id: string;
+  created_by?: string | null;
+  message_type: ContentType;
+  content_text?: string | null;
+  media_url?: string | null;
+  filename?: string | null;
+  template_name?: string | null;
+  template_language?: string | null;
+  template_params?: string[] | null;
+  template_message_params?: Record<string, unknown> | null;
+  interactive_payload?: InteractiveMessagePayload | null;
+  reply_to_message_id?: string | null;
+  scheduled_at: string;
+  status: ScheduledMessageStatus;
+  claimed_at?: string | null;
+  sent_message_id?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface WhatsAppConfig {
   id: string;
   user_id: string;

@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
   ChevronRight,
+  Clock,
   LayoutTemplate,
   Loader2,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import {
   extractVariableIndices,
 } from "@/lib/whatsapp/template-validators";
 import { useTranslations } from "next-intl";
+import { ScheduleMessageDialog } from "./schedule-message-dialog";
 
 export interface TemplateSendValues {
   body: string[];
@@ -37,6 +39,11 @@ interface TemplatePickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (template: MessageTemplate, values: TemplateSendValues) => void;
+  onSchedule?: (
+    template: MessageTemplate,
+    values: TemplateSendValues,
+    scheduledAtIso: string,
+  ) => Promise<boolean | void>;
 }
 
 function renderBodyPreview(body: string, params: string[]): string {
@@ -84,8 +91,10 @@ export function TemplatePicker({
   open,
   onOpenChange,
   onSelect,
+  onSchedule,
 }: TemplatePickerProps) {
   const t = useTranslations("Inbox.templatePicker");
+  const tScheduled = useTranslations("Inbox.scheduled");
 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,6 +102,10 @@ export function TemplatePicker({
   const [params, setParams] = useState<string[]>([]);
   const [headerText, setHeaderText] = useState<string>("");
   const [buttonParams, setButtonParams] = useState<Record<number, string>>({});
+  const [pendingSchedule, setPendingSchedule] = useState<{
+    template: MessageTemplate;
+    values: TemplateSendValues;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -143,6 +156,7 @@ export function TemplatePicker({
     setParams([]);
     setHeaderText("");
     setButtonParams({});
+    setPendingSchedule(null);
   }
 
   function handleOpenChange(next: boolean) {
@@ -150,13 +164,17 @@ export function TemplatePicker({
     onOpenChange(next);
   }
 
-  function pickTemplate(template: MessageTemplate) {
+  function pickTemplate(template: MessageTemplate, forSchedule = false) {
     const slots = collectVariableSlots(template);
     const noInputsNeeded =
       slots.bodyVars.length === 0 &&
       slots.headerVar === null &&
       slots.urlButtonSlots.length === 0;
     if (noInputsNeeded) {
+      if (forSchedule && onSchedule) {
+        setPendingSchedule({ template, values: { body: [] } });
+        return;
+      }
       onSelect(template, { body: [] });
       handleOpenChange(false);
       return;
@@ -167,8 +185,7 @@ export function TemplatePicker({
     setButtonParams({});
   }
 
-  function confirm() {
-    if (!selected) return;
+  function buildValues(): TemplateSendValues {
     const values: TemplateSendValues = { body: params };
     if (headerText.trim()) values.headerText = headerText.trim();
     if (Object.keys(buttonParams).length > 0) {
@@ -176,8 +193,31 @@ export function TemplatePicker({
         Object.entries(buttonParams).map(([k, v]) => [Number(k), v.trim()]),
       );
     }
-    onSelect(selected, values);
+    return values;
+  }
+
+  function confirm() {
+    if (!selected) return;
+    onSelect(selected, buildValues());
     handleOpenChange(false);
+  }
+
+  function startScheduleSelected() {
+    if (!selected || !onSchedule) return;
+    setPendingSchedule({ template: selected, values: buildValues() });
+  }
+
+  async function confirmSchedule(scheduledAtIso: string) {
+    if (!pendingSchedule || !onSchedule) return false;
+    const ok = await onSchedule(
+      pendingSchedule.template,
+      pendingSchedule.values,
+      scheduledAtIso,
+    );
+    if (ok !== false) {
+      handleOpenChange(false);
+    }
+    return ok;
   }
 
   const slots = useMemo(
@@ -194,6 +234,7 @@ export function TemplatePicker({
     );
 
   return (
+    <>
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="border-border bg-popover sm:max-w-lg">
         <DialogHeader>
@@ -223,34 +264,50 @@ export function TemplatePicker({
               </div>
             ) : (
               templates.map((t) => (
-                <button
+                <div
                   key={t.id}
-                  type="button"
-                  onClick={() => pickTemplate(t)}
-                  className="w-full rounded-md border border-border bg-background/50 p-3 text-left transition-colors hover:border-primary/40 hover:bg-popover"
+                  className="flex items-stretch gap-1.5"
                 >
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-medium text-popover-foreground">
-                          {t.name}
+                  <button
+                    type="button"
+                    onClick={() => pickTemplate(t)}
+                    className="min-w-0 flex-1 rounded-md border border-border bg-background/50 p-3 text-left transition-colors hover:border-primary/40 hover:bg-popover"
+                  >
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-medium text-popover-foreground">
+                            {t.name}
+                          </p>
+                          <Badge className="border border-primary/30 bg-primary/20 text-[10px] text-primary">
+                            {t.category}
+                          </Badge>
+                          {t.language && (
+                            <span className="text-[10px] uppercase text-muted-foreground">
+                              {t.language}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {t.body_text}
                         </p>
-                        <Badge className="border border-primary/30 bg-primary/20 text-[10px] text-primary">
-                          {t.category}
-                        </Badge>
-                        {t.language && (
-                          <span className="text-[10px] uppercase text-muted-foreground">
-                            {t.language}
-                          </span>
-                        )}
                       </div>
-                      <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                        {t.body_text}
-                      </p>
+                      <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                     </div>
-                    <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-                  </div>
-                </button>
+                  </button>
+                  {onSchedule ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      title={tScheduled("scheduleTemplate")}
+                      onClick={() => pickTemplate(t, true)}
+                      className="h-auto w-10 shrink-0 border-border bg-background/50 text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                    >
+                      <Clock className="h-4 w-4" />
+                    </Button>
+                  ) : null}
+                </div>
               ))
             )}
           </div>
@@ -330,6 +387,18 @@ export function TemplatePicker({
                 <ArrowLeft className="h-4 w-4" />
                 {t("back")}
               </Button>
+              {onSchedule ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!canConfirm}
+                  onClick={startScheduleSelected}
+                  className="border-border text-popover-foreground hover:bg-muted disabled:opacity-50"
+                >
+                  <Clock className="mr-1.5 h-4 w-4" />
+                  {tScheduled("schedule")}
+                </Button>
+              ) : null}
               <Button
                 disabled={!canConfirm}
                 onClick={confirm}
@@ -350,5 +419,25 @@ export function TemplatePicker({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {onSchedule ? (
+      <ScheduleMessageDialog
+        open={Boolean(pendingSchedule)}
+        onOpenChange={(next) => {
+          if (!next) setPendingSchedule(null);
+        }}
+        title={tScheduled("scheduleTemplate")}
+        previewText={
+          pendingSchedule
+            ? renderBodyPreview(
+                pendingSchedule.template.body_text,
+                pendingSchedule.values.body,
+              )
+            : undefined
+        }
+        onConfirm={confirmSchedule}
+      />
+    ) : null}
+    </>
   );
 }

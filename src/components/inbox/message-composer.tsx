@@ -22,6 +22,7 @@ import {
   Plus,
   MessageSquareDashed,
   Zap,
+  Clock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -55,6 +56,7 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { ScheduleMessageDialog } from "./schedule-message-dialog";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -112,7 +114,13 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
+  sessionExpiresAt?: Date | null;
   onSend: (text: string, replyToId?: string) => void;
+  onSchedule?: (
+    text: string,
+    scheduledAtIso: string,
+    replyToId?: string,
+  ) => Promise<boolean | void>;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
   onOpenTemplates: () => void;
@@ -134,7 +142,9 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 export function MessageComposer({
   conversationId,
   sessionExpired,
+  sessionExpiresAt,
   onSend,
+  onSchedule,
   onSendMedia,
   onSendInteractive,
   onOpenTemplates,
@@ -142,10 +152,12 @@ export function MessageComposer({
   onClearReply,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
+  const tScheduled = useTranslations("Inbox.scheduled");
   const tGate = useTranslations("GatedButton");
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -250,6 +262,24 @@ export function MessageComposer({
       setSending(false);
     }
   }, [text, sending, sessionExpired, onSend, replyTo?.id]);
+
+  const handleScheduleConfirm = useCallback(
+    async (scheduledAtIso: string) => {
+      const trimmed = text.trim();
+      if (!trimmed || !onSchedule || sessionExpired) return false;
+
+      const ok = await onSchedule(trimmed, scheduledAtIso, replyTo?.id);
+      if (ok !== false) {
+        setText("");
+        if (textareaRef.current) {
+          textareaRef.current.style.height = "auto";
+        }
+        onClearReply?.();
+      }
+      return ok;
+    },
+    [text, onSchedule, sessionExpired, replyTo?.id, onClearReply],
+  );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -772,16 +802,33 @@ export function MessageComposer({
             )}
           />
 
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending}
-            onClick={handleSend}
-            className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
+          <div className="order-1 flex shrink-0 items-center gap-1.5 sm:order-3">
+            {onSchedule ? (
+              <GatedButton
+                size="sm"
+                variant="outline"
+                canAct={!readOnly}
+                gateReason={tGate("reasons.sendMessages")}
+                disabled={!text.trim() || sessionExpired || sending}
+                title={readOnly ? undefined : tScheduled("scheduleMessage")}
+                onClick={() => setScheduleOpen(true)}
+                className="h-9 w-9 shrink-0 border-border p-0 text-muted-foreground hover:text-foreground disabled:opacity-40"
+              >
+                <Clock className="h-4 w-4" />
+              </GatedButton>
+            ) : null}
+
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={!text.trim() || sessionExpired || sending}
+              onClick={handleSend}
+              className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
+            >
+              <Send className="h-4 w-4" />
+            </GatedButton>
+          </div>
         </div>
       )}
 
@@ -833,6 +880,16 @@ export function MessageComposer({
         onOpenChange={setQuickReplyOpen}
         onPick={handlePickQuickReply}
       />
+
+      {onSchedule ? (
+        <ScheduleMessageDialog
+          open={scheduleOpen}
+          onOpenChange={setScheduleOpen}
+          previewText={text.trim()}
+          sessionExpiresAt={sessionExpiresAt}
+          onConfirm={handleScheduleConfirm}
+        />
+      ) : null}
     </div>
   );
 }

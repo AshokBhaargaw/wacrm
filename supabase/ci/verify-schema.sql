@@ -163,6 +163,10 @@ BEGIN
     RAISE EXCEPTION 'anon can execute dashboard_overview — migration 059 grants are wrong';
   END IF;
 
+  IF to_regclass('public.scheduled_messages') IS NULL THEN
+    RAISE EXCEPTION 'public.scheduled_messages is missing — migration 061 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;
