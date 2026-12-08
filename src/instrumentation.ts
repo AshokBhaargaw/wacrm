@@ -14,6 +14,18 @@ declare global {
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  // Never start a background setInterval on serverless runtimes (e.g. Vercel
+  // Fluid Compute / Lambda): containers freeze as soon as an HTTP response
+  // finishes, suspending in-flight sends until an unrelated later request
+  // thaws the container. Serverless deployments use /api/whatsapp/scheduled/cron
+  // and /api/whatsapp/scheduled/process instead.
+  if (
+    process.env.VERCEL ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.NETLIFY
+  ) {
+    return;
+  }
   if (globalThis.__wacrmScheduledPollerStarted) return;
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||

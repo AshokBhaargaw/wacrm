@@ -351,6 +351,17 @@ export function MessageThread({
   });
 
   const conversationId = conversation?.id;
+  const activeConversationIdRef = useRef<string | undefined>(conversationId);
+  useEffect(() => {
+    activeConversationIdRef.current = conversationId;
+  }, [conversationId]);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const hasUnread = (conversation?.unread_count ?? 0) > 0;
   const hasOlderMessages =
     !!olderPages && olderPages.conversationId === conversationId && olderPages.hasOlder;
@@ -670,7 +681,8 @@ export function MessageThread({
 
   useEffect(() => {
     if (!conversationId || !canSend || !nextPendingScheduledAt) return;
-    let cancelled = false;
+    let timerCancelled = false;
+    const convIdAtSchedule = conversationId;
     const targetMs = new Date(nextPendingScheduledAt).getTime();
     if (Number.isNaN(targetMs)) return;
 
@@ -679,7 +691,7 @@ export function MessageThread({
     const waitMs = Math.min(rawDelay, MAX_SLICE_MS);
 
     const timer = setTimeout(async () => {
-      if (cancelled) return;
+      if (timerCancelled) return;
       if (rawDelay > MAX_SLICE_MS) {
         setScheduledDueTick((n) => n + 1);
         return;
@@ -688,13 +700,27 @@ export function MessageThread({
         const res = await fetch("/api/whatsapp/scheduled/process", {
           method: "POST",
         });
-        if (!res.ok || cancelled) return;
+        if (!res.ok) return;
         const data = await res.json().catch(() => ({}));
-        if (!cancelled && (data.processed ?? 0) > 0) {
+        // Guard against unmount / conversation switch rather than `timerCancelled`:
+        // once `/process` flips the row to `processing`, Realtime updates
+        // `nextPendingScheduledAt` to null and re-runs cleanup while this fetch
+        // is still in flight.
+        if (
+          !isMountedRef.current ||
+          activeConversationIdRef.current !== convIdAtSchedule
+        ) {
+          return;
+        }
+        if ((data.processed ?? 0) > 0 || (data.stalledFailed ?? 0) > 0) {
           const listRes = await fetch(
-            `/api/whatsapp/scheduled?conversation_id=${encodeURIComponent(conversationId)}`,
+            `/api/whatsapp/scheduled?conversation_id=${encodeURIComponent(convIdAtSchedule)}`,
           );
-          if (listRes.ok && !cancelled) {
+          if (
+            listRes.ok &&
+            isMountedRef.current &&
+            activeConversationIdRef.current === convIdAtSchedule
+          ) {
             const listData = await listRes.json().catch(() => ({}));
             if (Array.isArray(listData.scheduled_messages)) {
               setScheduledMessages(
@@ -710,7 +736,7 @@ export function MessageThread({
     }, waitMs);
 
     return () => {
-      cancelled = true;
+      timerCancelled = true;
       clearTimeout(timer);
     };
   }, [conversationId, canSend, nextPendingScheduledAt, scheduledDueTick, onRefresh]);

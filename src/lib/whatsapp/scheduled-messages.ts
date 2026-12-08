@@ -106,7 +106,6 @@ export async function dispatchScheduledMessageRow(
   db: SupabaseClient,
   row: ScheduledMessage,
 ): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
-  const nowIso = new Date().toISOString();
   try {
     const result = await sendMessageToConversation(db, row.account_id, {
       conversationId: row.conversation_id,
@@ -130,7 +129,7 @@ export async function dispatchScheduledMessageRow(
         sent_message_id: result.messageId,
         error_message: null,
         claimed_at: null,
-        updated_at: nowIso,
+        updated_at: new Date().toISOString(),
       })
       .eq('id', row.id)
       .eq('account_id', row.account_id);
@@ -145,7 +144,7 @@ export async function dispatchScheduledMessageRow(
         status: 'failed',
         error_message: message,
         claimed_at: null,
-        updated_at: nowIso,
+        updated_at: new Date().toISOString(),
       })
       .eq('id', row.id)
       .eq('account_id', row.account_id);
