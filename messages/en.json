@@ -3021,5 +3021,11 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "PwaInstall": {
+    "title": "Install waCRM",
+    "description": "Add to your home screen for quick access",
+    "install": "Install",
+    "dismiss": "Dismiss install prompt"
   }
 }

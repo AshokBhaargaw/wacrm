@@ -3021,5 +3021,11 @@
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
     }
+  },
+  "PwaInstall": {
+    "title": "Instalar waCRM",
+    "description": "Adicione à sua tela inicial para acesso rápido",
+    "install": "Instalar",
+    "dismiss": "Fechar aviso de instalação"
   }
 }
