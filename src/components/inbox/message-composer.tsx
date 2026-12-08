@@ -166,13 +166,22 @@ export function MessageComposer({
   // is the only way to send — there's no practical Shift+Enter on a phone,
   // so intercepting Enter there blocks multi-line messages.
   const [enterSends, setEnterSends] = useState(false);
+  const [showShortcutHint, setShowShortcutHint] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(pointer: fine)");
-    const apply = () => setEnterSends(mq.matches);
+    const finePointer = window.matchMedia("(pointer: fine)");
+    const desktopShortcut = window.matchMedia("(min-width: 640px) and (pointer: fine)");
+    const apply = () => {
+      setEnterSends(finePointer.matches);
+      setShowShortcutHint(desktopShortcut.matches);
+    };
     apply();
-    mq.addEventListener?.("change", apply);
-    return () => mq.removeEventListener?.("change", apply);
+    finePointer.addEventListener?.("change", apply);
+    desktopShortcut.addEventListener?.("change", apply);
+    return () => {
+      finePointer.removeEventListener?.("change", apply);
+      desktopShortcut.removeEventListener?.("change", apply);
+    };
   }, []);
 
   // Interactive-message builder dialog + quick-reply picker.
@@ -788,7 +797,9 @@ export function MessageComposer({
                 ? t("readOnlyPlaceholder")
                 : sessionExpired
                   ? t("sessionExpiredPlaceholder")
-                  : t("typeMessagePlaceholder")
+                  : showShortcutHint
+                    ? t("typeMessagePlaceholder")
+                    : t("typeMessagePlaceholderMobile")
             }
             disabled={sessionExpired || readOnly}
             rows={1}
