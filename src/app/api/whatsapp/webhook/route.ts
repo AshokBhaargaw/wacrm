@@ -122,6 +122,15 @@ interface MetaError {
   href?: string
 }
 
+interface WhatsAppMessageEcho extends WhatsAppMessage {
+  /** Customer phone number for `smb_message_echoes` outbound deliveries. */
+  to?: string
+  /** Customer BSUID for `smb_message_echoes` outbound deliveries. */
+  to_user_id?: string
+  /** Customer portfolio BSUID for `smb_message_echoes` outbound deliveries. */
+  to_parent_user_id?: string
+}
+
 interface WhatsAppWebhookEntry {
   id: string
   changes: Array<{
@@ -139,6 +148,7 @@ interface WhatsAppWebhookEntry {
         parent_user_id?: string
       }>
       messages?: WhatsAppMessage[]
+      message_echoes?: WhatsAppMessageEcho[]
       statuses?: Array<{
         id: string
         status: string
@@ -354,49 +364,37 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         }
       }
 
+      // Handle outbound echoes sent from the WhatsApp Business App
+      // (WhatsApp Coexistence `smb_message_echoes` webhook field).
+      if (change.field === 'smb_message_echoes' && value.message_echoes?.length) {
+        const resolved = await resolveConfigForPhoneNumber(
+          value.metadata?.phone_number_id
+        )
+        if (!resolved) continue
+        const { config, decryptedAccessToken } = resolved
+        for (let i = 0; i < value.message_echoes.length; i++) {
+          const echo = value.message_echoes[i]
+          const contact = value.contacts?.[i] || value.contacts?.[0]
+          await processMessageEcho(
+            echo,
+            contact,
+            config.account_id,
+            config.user_id,
+            decryptedAccessToken,
+            config.mirror_inbound_media !== false
+          )
+        }
+        continue
+      }
+
       // Handle incoming messages
       if (!value.messages || !value.contacts) continue
 
-      const phoneNumberId = value.metadata.phone_number_id
-
-      // Find user's config by phone_number_id. `.single()` returns
-      // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
-      // operators see the real cause in logs. ≥2 rows shouldn't happen
-      // post-migration 013 (UNIQUE constraint), but a row created
-      // before the constraint, or a race, would still surface here.
-      const { data: configRows, error: configError } = await supabaseAdmin()
-        .from('whatsapp_config')
-        .select('*')
-        .eq('phone_number_id', phoneNumberId)
-
-      if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
-          phoneNumberId,
-          configError
-        )
-        continue
-      }
-
-      if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
-      }
-
-      if (configRows.length > 1) {
-        console.error(
-          `Multiple configs (${configRows.length}) found for phone_number_id:`,
-          phoneNumberId,
-          '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
-          'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
-      }
-
-      const config = configRows[0]
-
-      const decryptedAccessToken = decrypt(config.access_token)
+      const resolved = await resolveConfigForPhoneNumber(
+        value.metadata?.phone_number_id
+      )
+      if (!resolved) continue
+      const { config, decryptedAccessToken } = resolved
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
@@ -589,6 +587,185 @@ async function handleReaction(
   }
 }
 
+const ALLOWED_CONTENT_TYPES = new Set([
+  'text', 'image', 'document', 'audio', 'video',
+  'location', 'template', 'interactive',
+])
+
+function mapWhatsAppContentType(type: string): string {
+  if (ALLOWED_CONTENT_TYPES.has(type)) return type
+  if (type === 'sticker') return 'image'
+  if (type === 'button') return 'interactive'
+  return 'text'
+}
+
+async function resolveConfigForPhoneNumber(phoneNumberId: string | undefined) {
+  if (!phoneNumberId) return null
+
+  const { data: configRows, error: configError } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('*')
+    .eq('phone_number_id', phoneNumberId)
+
+  if (configError) {
+    console.error(
+      'Error fetching whatsapp_config for phone_number_id:',
+      phoneNumberId,
+      configError
+    )
+    return null
+  }
+
+  if (!configRows || configRows.length === 0) {
+    console.error('No config found for phone_number_id:', phoneNumberId)
+    return null
+  }
+
+  if (configRows.length > 1) {
+    console.error(
+      `Multiple configs (${configRows.length}) found for phone_number_id:`,
+      phoneNumberId,
+      '— webhook delivery dropped. Resolve duplicates so each number maps to a single account.',
+      'Account owners:',
+      configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
+    )
+    return null
+  }
+
+  const config = configRows[0]
+  return {
+    config,
+    decryptedAccessToken: decrypt(config.access_token),
+  }
+}
+
+async function processMessageEcho(
+  echo: WhatsAppMessageEcho,
+  contact: WaContactPayload | undefined,
+  accountId: string,
+  configOwnerUserId: string,
+  accessToken: string,
+  mirrorMedia: boolean
+) {
+  const identity = resolveInboundIdentity(
+    {
+      from: echo.to,
+      from_user_id: echo.to_user_id,
+      from_parent_user_id: echo.to_parent_user_id,
+    },
+    contact
+  )
+  if (!hasUsableIdentity(identity)) {
+    console.error(
+      '[webhook] smb_message_echoes carries neither a recipient phone number nor a BSUID; skipping:',
+      echo.id
+    )
+    return
+  }
+
+  const contactOutcome = await findOrCreateContact(
+    accountId,
+    configOwnerUserId,
+    identity
+  )
+  if (!contactOutcome) return
+  const contactRecord = contactOutcome.contact
+
+  const convResult = await findOrCreateConversation(
+    accountId,
+    configOwnerUserId,
+    contactRecord.id
+  )
+  if (!convResult) return
+  const conversation = convResult.conversation
+
+  if (convResult.created) {
+    await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
+      conversation_id: conversation.id,
+      contact_id: contactRecord.id,
+    })
+  }
+
+  if (echo.type === 'reaction') {
+    await handleReaction(echo, conversation.id, contactRecord.id)
+    return
+  }
+
+  const {
+    contentText,
+    mediaUrl,
+    mediaType,
+    errorCode,
+    errorTitle,
+    errorDetails,
+  } = await parseMessageContent(
+    echo,
+    accessToken,
+    mirrorMedia ? { accountId } : null
+  )
+
+  let replyToInternalId: string | null = null
+  if (echo.context?.id) {
+    replyToInternalId = await lookupInternalIdByMetaId(
+      echo.context.id,
+      conversation.id
+    )
+  }
+
+  const contentType = mapWhatsAppContentType(echo.type)
+  const sentAt =
+    metaTimestampToIso(echo.timestamp) ?? new Date().toISOString()
+
+  const { data: insertedRows, error: msgError } = await supabaseAdmin()
+    .from('messages')
+    .upsert(
+      {
+        conversation_id: conversation.id,
+        sender_type: 'agent',
+        sender_id: null,
+        content_type: contentType,
+        content_text: contentText,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        message_id: echo.id,
+        status: 'sent',
+        created_at: sentAt,
+        reply_to_message_id: replyToInternalId,
+        error_code: errorCode,
+        error_title: errorTitle,
+        error_details: errorDetails,
+      },
+      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
+    )
+    .select('id')
+
+  if (msgError) {
+    console.error('Error inserting echo message:', msgError)
+    return
+  }
+
+  if (!insertedRows || insertedRows.length === 0) {
+    console.info(
+      '[webhook] duplicate echo message ignored:',
+      echo.id
+    )
+    return
+  }
+
+  const { error: convError } = await supabaseAdmin()
+    .from('conversations')
+    .update({
+      last_message_text: contentText || `[${echo.type}]`,
+      last_message_at: sentAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', conversation.id)
+
+  if (convError) {
+    console.error('Error updating conversation on echo:', convError)
+  }
+}
+
 async function processMessage(
   message: WhatsAppMessage,
   contact: WaContactPayload | undefined,
@@ -698,17 +875,7 @@ async function processMessage(
   //   text, image, document, audio, video, location, template, interactive
   // Map incoming WhatsApp types that aren't in that list to the closest
   // allowed value so the INSERT doesn't fail with a constraint error.
-  const ALLOWED_CONTENT_TYPES = new Set([
-    'text', 'image', 'document', 'audio', 'video',
-    'location', 'template', 'interactive',
-  ])
-  const contentType = ALLOWED_CONTENT_TYPES.has(message.type)
-    ? message.type
-    : message.type === 'sticker'
-      ? 'image'         // stickers are images
-      : message.type === 'button'
-        ? 'interactive' // template quick-reply tap (issue #478)
-        : 'text'        // reaction, unknown → text fallback
+  const contentType = mapWhatsAppContentType(message.type)
 
   const receivedAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
 
