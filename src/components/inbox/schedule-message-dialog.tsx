@@ -88,10 +88,30 @@ export function ScheduleMessageDialog({
     return parsedDate.getTime() >= sessionExpiresAt.getTime();
   }, [sessionExpiresAt, parsedDate]);
 
+  const submitScheduledDate = async (target: Date | null) => {
+    if (submitting) return;
+    if (!target || target.getTime() <= Date.now()) {
+      setError(t("mustBeFuture"));
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const ok = await onConfirm(target.toISOString());
+      if (ok !== false) {
+        onOpenChange(false);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const applyPreset = (target: Date) => {
-    target.setSeconds(0, 0);
+    if (submitting) return;
     setValue(toLocalDateTimeValue(target));
     setError(null);
+    void submitScheduledDate(target);
   };
 
   const setInMinutes = (minutes: number) => {
@@ -105,23 +125,7 @@ export function ScheduleMessageDialog({
     applyPreset(d);
   };
 
-  const handleConfirm = async () => {
-    if (!parsedDate || parsedDate.getTime() <= Date.now()) {
-      setError(t("mustBeFuture"));
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    try {
-      const ok = await onConfirm(parsedDate.toISOString());
-      if (ok !== false) {
-        onOpenChange(false);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const handleConfirm = () => submitScheduledDate(parsedDate);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -157,6 +161,7 @@ export function ScheduleMessageDialog({
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={submitting}
                 onClick={() => setInMinutes(1)}
                 className="h-7 text-xs"
               >
@@ -166,6 +171,7 @@ export function ScheduleMessageDialog({
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={submitting}
                 onClick={() => setInMinutes(15)}
                 className="h-7 text-xs"
               >
@@ -175,6 +181,7 @@ export function ScheduleMessageDialog({
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={submitting}
                 onClick={() => setInMinutes(60)}
                 className="h-7 text-xs"
               >
@@ -184,6 +191,7 @@ export function ScheduleMessageDialog({
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={submitting}
                 onClick={setTomorrowMorning}
                 className="h-7 text-xs"
               >
