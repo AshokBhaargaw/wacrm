@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 
 export interface PushSubscriptionRow {
   id: string;
@@ -96,7 +96,7 @@ export async function sendPushToUsers({
   }
 
   try {
-    webpush.setVapidDetails(getVapidSubject(), publicKey, privateKey);
+    setVapidDetails(getVapidSubject(), publicKey, privateKey);
 
     let query = supabaseAdmin
       .from("push_subscriptions")
@@ -134,7 +134,7 @@ export async function sendPushToUsers({
     await Promise.all(
       rows.map(async (sub) => {
         try {
-          await webpush.sendNotification(
+          await sendNotification(
             {
               endpoint: sub.endpoint,
               keys: {
