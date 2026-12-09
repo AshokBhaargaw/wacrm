@@ -2118,6 +2118,7 @@
       "description": "Receba um alerta na área de trabalho para cada nova mensagem de cliente, mesmo quando estiver em outra página. Salvo neste dispositivo.",
       "toggleLabel": "Avisar sobre novas mensagens de clientes",
       "toggleDesc": "Funciona apenas enquanto o app estiver aberto em uma aba do navegador.",
+      "toggleDescPush": "Funciona em segundo plano, mesmo com o app fechado.",
       "statusGranted": "Permitido pelo seu navegador.",
       "statusDefault": "Ao ativar, seu navegador pedirá permissão.",
       "statusDenied": "Bloqueado nas configurações do navegador",
@@ -2127,6 +2128,9 @@
       "testTitle": "Notificação de teste",
       "testBody": "As notificações estão funcionando. Novas mensagens de clientes aparecerão assim.",
       "permissionDeniedToast": "Seu navegador bloqueou as notificações",
+      "pushActive": "Push em segundo plano ativo",
+      "pushSubscribeError": "Não foi possível ativar as notificações push",
+      "pushTestSent": "Notificação push de teste enviada",
       "labels": {
         "fallbackTitle": "Nova mensagem",
         "image": "📷 Foto",

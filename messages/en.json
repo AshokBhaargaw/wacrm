@@ -2118,6 +2118,7 @@
       "description": "Get a desktop alert for every new customer message, even while you're on another page. Saved to this device.",
       "toggleLabel": "Notify me about new customer messages",
       "toggleDesc": "Works only while the app is open in a browser tab.",
+      "toggleDescPush": "Works in the background, even when the app is closed.",
       "statusGranted": "Allowed by your browser.",
       "statusDefault": "Turning this on will ask your browser for permission.",
       "statusDenied": "Blocked in browser settings",
@@ -2127,6 +2128,9 @@
       "testTitle": "Test notification",
       "testBody": "Notifications are working. New customer messages will show up like this.",
       "permissionDeniedToast": "Your browser blocked notifications",
+      "pushActive": "Background push active",
+      "pushSubscribeError": "Could not enable background push notifications",
+      "pushTestSent": "Test push notification sent",
       "labels": {
         "fallbackTitle": "New message",
         "image": "📷 Photo",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Bell, BellRing, CircleAlert, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -21,6 +21,12 @@ import {
   writeBrowserNotifyPref,
   type BrowserNotifyPermission,
 } from '@/lib/notifications/browser-notify';
+import {
+  fetchPushStatus,
+  isPushManagerSupported,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+} from '@/lib/notifications/push-client';
 
 // `Notification.permission` has no change event of its own. Re-read it
 // whenever the tab regains focus (the user may have flipped the site
@@ -54,17 +60,74 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     serverPermission,
   );
   const [requesting, setRequesting] = useState(false);
+  const [pushConfigured, setPushConfigured] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
 
   const supported = permission !== 'unsupported';
   const checked = enabled && permission === 'granted';
 
+  useEffect(() => {
+    let active = true;
+    void fetchPushStatus().then((status) => {
+      if (!active) return;
+      setPushConfigured(status.configured);
+      setPushPublicKey(status.publicKey);
+      setPushSubscribed(status.subscribed);
+      // If user already had notifications enabled and permission granted,
+      // ensure this device's push subscription is synced to the server.
+      if (
+        enabled &&
+        permission === 'granted' &&
+        status.configured &&
+        status.publicKey &&
+        !status.subscribed &&
+        isPushManagerSupported()
+      ) {
+        void subscribeToWebPush(status.publicKey)
+          .then(() => {
+            if (active) setPushSubscribed(true);
+          })
+          .catch(() => {
+            // Non-fatal: tab-level notifications still work.
+          });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [enabled, permission]);
+
+  const syncPushSubscription = async (enable: boolean) => {
+    if (!pushConfigured || !pushPublicKey || !isPushManagerSupported()) return;
+    if (enable) {
+      await subscribeToWebPush(pushPublicKey);
+      setPushSubscribed(true);
+    } else {
+      await unsubscribeFromWebPush();
+      setPushSubscribed(false);
+    }
+  };
+
   const onToggle = async (next: boolean) => {
     if (!next) {
       writeBrowserNotifyPref(false);
+      await syncPushSubscription(false).catch(() => {});
       return;
     }
     if (permission === 'granted') {
       writeBrowserNotifyPref(true);
+      setRequesting(true);
+      try {
+        await syncPushSubscription(true);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : t('pushSubscribeError'),
+        );
+      } finally {
+        setRequesting(false);
+      }
       return;
     }
     if (permission === 'denied') {
@@ -76,7 +139,13 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
       const result = await Notification.requestPermission();
       // Also dispatches the change event, which refreshes `permission`.
       writeBrowserNotifyPref(result === 'granted');
-      if (result === 'denied') {
+      if (result === 'granted') {
+        await syncPushSubscription(true).catch((err) => {
+          toast.error(
+            err instanceof Error ? err.message : t('pushSubscribeError'),
+          );
+        });
+      } else if (result === 'denied') {
         toast.error(t('permissionDeniedToast'), { description: t('deniedHint') });
       }
     } finally {
@@ -84,7 +153,29 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     }
   };
 
-  const sendTest = () => {
+  const sendTest = async () => {
+    if (pushConfigured && pushSubscribed) {
+      setSendingTest(true);
+      try {
+        const res = await fetch('/api/notifications/push/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: t('testTitle'),
+            body: t('testBody'),
+          }),
+        });
+        if (res.ok) {
+          toast.success(t('pushTestSent'));
+          return;
+        }
+      } catch {
+        // Fall through to local Notification fallback.
+      } finally {
+        setSendingTest(false);
+      }
+    }
+
     try {
       new Notification(t('testTitle'), {
         body: t('testBody'),
@@ -125,7 +216,9 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
                 <p className="text-sm font-medium text-foreground">
                   {t('toggleLabel')}
                 </p>
-                <p className="text-xs text-muted-foreground">{t('toggleDesc')}</p>
+                <p className="text-xs text-muted-foreground">
+                  {pushConfigured ? t('toggleDescPush') : t('toggleDesc')}
+                </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {requesting && (
@@ -140,7 +233,10 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
               </div>
             </div>
 
-            <p className="text-xs text-muted-foreground">{t(statusKey)}</p>
+            <p className="text-xs text-muted-foreground">
+              {t(statusKey)}
+              {checked && pushConfigured && pushSubscribed ? ` · ${t('pushActive')}` : ''}
+            </p>
 
             {permission === 'denied' && (
               <p className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
@@ -153,10 +249,14 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
               type="button"
               variant="outline"
               size="sm"
-              onClick={sendTest}
-              disabled={!checked}
+              onClick={() => void sendTest()}
+              disabled={!checked || sendingTest}
             >
-              <BellRing className="size-4" />
+              {sendingTest ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <BellRing className="size-4" />
+              )}
               {t('sendTest')}
             </Button>
           </>

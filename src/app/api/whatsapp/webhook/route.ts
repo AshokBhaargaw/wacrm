@@ -32,6 +32,13 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import {
+  buildNotificationContent,
+  conversationHref,
+  pickContactDisplayName,
+} from '@/lib/notifications/browser-notify'
+import { sendPushToUsers } from '@/lib/notifications/web-push'
+import type { ContentType } from '@/types'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -1124,6 +1131,31 @@ async function processMessage(
     whatsapp_message_id: message.id,
     content_type: contentType,
     text: contentText,
+  })
+
+  // Deliver background Web Push notifications to subscribed devices in
+  // the account. Awaited inside `after()` so serverless runtimes don't
+  // freeze before delivery; early-exits when VAPID keys are unset and
+  // never throws.
+  const pushContent = buildNotificationContent(
+    {
+      id: insertedRows[0].id,
+      conversation_id: conversation.id,
+      sender_type: 'customer',
+      content_type: contentType as ContentType,
+      content_text: contentText,
+    },
+    pickContactDisplayName(contactRecord),
+  )
+  await sendPushToUsers({
+    supabaseAdmin: supabaseAdmin(),
+    accountId,
+    payload: {
+      title: pushContent.title,
+      body: pushContent.body,
+      url: conversationHref(conversation.id),
+      tag: conversation.id,
+    },
   })
 }
 

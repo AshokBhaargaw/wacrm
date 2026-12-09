@@ -1,5 +1,5 @@
-// Minimal service worker to enable Chrome PWA installation
-// (beforeinstallprompt) and graceful offline navigation fallback
+// Service worker for Chrome PWA installation (beforeinstallprompt),
+// graceful offline navigation fallback, and background Web Push notifications
 // without caching authenticated API responses or stale HTML chunks.
 
 self.addEventListener("install", () => {
@@ -32,4 +32,95 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let payload = {
+    title: "waCRM",
+    body: "New message",
+    url: "/inbox",
+    tag: undefined,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+  };
+
+  try {
+    const parsed = event.data.json();
+    if (parsed && typeof parsed === "object") {
+      payload = {
+        ...payload,
+        ...parsed,
+      };
+    }
+  } catch {
+    const text = event.data.text();
+    if (text) payload.body = text;
+  }
+
+  event.waitUntil(
+    (async () => {
+      const targetUrl = new URL(payload.url || "/inbox", self.location.origin);
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+
+      // Suppress the push banner if the user is actively looking at this
+      // exact conversation in a focused tab.
+      const isViewingTarget = clientList.some((client) => {
+        if (!client.focused) return false;
+        try {
+          const clientUrl = new URL(client.url);
+          return (
+            clientUrl.pathname === targetUrl.pathname &&
+            clientUrl.search === targetUrl.search
+          );
+        } catch {
+          return false;
+        }
+      });
+
+      if (isViewingTarget) return;
+
+      await self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: payload.icon || "/icons/icon-192.png",
+        badge: payload.badge || "/icons/icon-192.png",
+        tag: payload.tag,
+        data: { url: targetUrl.pathname + targetUrl.search },
+      });
+    })(),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetPath =
+    (event.notification.data && event.notification.data.url) || "/inbox";
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    (async () => {
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+
+      for (const client of clientList) {
+        if ("focus" in client) {
+          if ("navigate" in client && client.url !== targetUrl) {
+            await client.navigate(targetUrl).catch(() => {});
+          }
+          await client.focus();
+          return;
+        }
+      }
+
+      if (self.clients.openWindow) {
+        await self.clients.openWindow(targetUrl);
+      }
+    })(),
+  );
 });

@@ -2118,6 +2118,7 @@
       "description": "다른 페이지를 보고 있어도 새 고객 메시지마다 데스크톱 알림을 받습니다. 이 기기에 저장됩니다.",
       "toggleLabel": "새 고객 메시지 알림 받기",
       "toggleDesc": "브라우저 탭에 앱이 열려 있는 동안에만 작동합니다.",
+      "toggleDescPush": "앱이 닫혀 있어도 백그라운드에서 작동합니다.",
       "statusGranted": "브라우저에서 허용됨.",
       "statusDefault": "켜면 브라우저가 알림 권한을 요청합니다.",
       "statusDenied": "브라우저 설정에서 차단됨",
@@ -2127,6 +2128,9 @@
       "testTitle": "테스트 알림",
       "testBody": "알림이 정상 작동합니다. 새 고객 메시지가 이렇게 표시됩니다.",
       "permissionDeniedToast": "브라우저가 알림을 차단했습니다",
+      "pushActive": "백그라운드 푸시 활성화됨",
+      "pushSubscribeError": "백그라운드 푸시 알림을 활성화할 수 없습니다",
+      "pushTestSent": "테스트 푸시 알림이 전송되었습니다",
       "labels": {
         "fallbackTitle": "새 메시지",
         "image": "📷 사진",
