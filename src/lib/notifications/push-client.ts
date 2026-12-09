@@ -109,3 +109,44 @@ export async function unsubscribeFromWebPush(): Promise<void> {
     body: JSON.stringify({ endpoint }),
   }).catch(() => {});
 }
+
+/**
+ * Show a local notification, preferring `ServiceWorkerRegistration.showNotification`
+ * (required on Android Chrome / mobile PWAs where `new Notification(...)` throws
+ * `TypeError: Illegal constructor`) and falling back to `new Notification(...)`.
+ */
+export async function showLocalNotification(
+  title: string,
+  options: NotificationOptions & { url?: string },
+  onFallbackClick?: () => void,
+): Promise<void> {
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    throw new Error("Notifications unsupported");
+  }
+
+  const { url, ...notifOptions } = options;
+
+  if ("serviceWorker" in navigator) {
+    try {
+      await navigator.serviceWorker.register("/sw.js");
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, {
+        ...notifOptions,
+        icon: notifOptions.icon ?? "/icons/icon-192.png",
+        badge: notifOptions.badge ?? "/icons/icon-192.png",
+        data: url ? { url } : notifOptions.data,
+      });
+      return;
+    } catch {
+      // Fall back to window.Notification below.
+    }
+  }
+
+  const notification = new Notification(title, notifOptions);
+  if (onFallbackClick) {
+    notification.onclick = () => {
+      onFallbackClick();
+      notification.close();
+    };
+  }
+}

@@ -24,6 +24,7 @@ import {
 import {
   fetchPushStatus,
   isPushManagerSupported,
+  showLocalNotification,
   subscribeToWebPush,
   unsubscribeFromWebPush,
 } from '@/lib/notifications/push-client';
@@ -177,10 +178,11 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     }
 
     try {
-      new Notification(t('testTitle'), {
+      await showLocalNotification(t('testTitle'), {
         body: t('testBody'),
-        icon: '/icon',
+        icon: '/icons/icon-192.png',
         tag: 'wacrm-test-notification',
+        url: '/inbox',
       });
     } catch {
       toast.error(t('unsupported'));

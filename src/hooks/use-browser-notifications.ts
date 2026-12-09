@@ -17,6 +17,7 @@ import {
   viewedConversationFromLocation,
   type NotificationLabels,
 } from "@/lib/notifications/browser-notify";
+import { showLocalNotification } from "@/lib/notifications/push-client";
 
 const serverSnapshot = () => false;
 
@@ -100,21 +101,23 @@ export function useBrowserNotifications(): void {
       );
 
       try {
-        const notification = new Notification(title, {
-          body,
-          // One alert per conversation: a second message from the same
-          // customer replaces the first instead of stacking.
-          tag: msg.conversation_id,
-          icon: "/icon",
-        });
-        notification.onclick = () => {
-          window.focus();
-          router.push(conversationHref(msg.conversation_id));
-          notification.close();
-        };
+        const href = conversationHref(msg.conversation_id);
+        await showLocalNotification(
+          title,
+          {
+            body,
+            // One alert per conversation: a second message from the same
+            // customer replaces the first instead of stacking.
+            tag: msg.conversation_id,
+            icon: "/icons/icon-192.png",
+            url: href,
+          },
+          () => {
+            window.focus();
+            router.push(href);
+          },
+        );
       } catch (err) {
-        // Some browsers throw from the constructor (e.g. Android Chrome
-        // requires a service worker). Non-fatal.
         console.error("[useBrowserNotifications] failed to show:", err);
       }
     };
