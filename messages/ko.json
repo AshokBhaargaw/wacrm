@@ -23,6 +23,7 @@
     "inbox": "인박스",
     "notifications": "알림",
     "contacts": "연락처",
+    "tasks": "작업",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
@@ -32,6 +33,7 @@
     "beta": "베타",
     "unreadConversations": "읽지 않은 대화 {count}건",
     "unreadNotifications": "읽지 않은 알림 {count}건",
+    "dueTasks": "예정된 작업 {count}건",
     "roleOwner": "소유자",
     "roleAdmin": "관리자",
     "roleAgent": "상담원",
@@ -48,6 +50,7 @@
     "inbox": "인박스",
     "notifications": "알림",
     "contacts": "연락처",
+    "tasks": "작업",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
@@ -2479,6 +2482,7 @@
       "createFlows": "플로우를 만들",
       "createPipelines": "파이프라인을 만들",
       "createDeals": "거래를 만들",
+      "createTasks": "작업을 만들",
       "sendMessages": "메시지를 보낼"
     }
   },
@@ -3018,6 +3022,138 @@
       "submitFailed": "템플릿을 제출하지 못했습니다.",
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
+    },
+    "tasks": {
+      "titleRequired": "작업 제목은 필수입니다",
+      "titleTooLong": "작업 제목은 200자 이하여야 합니다",
+      "dueAtRequired": "유효한 마감 날짜와 시간이 필요합니다",
+      "invalidType": "잘못된 작업 유형입니다",
+      "invalidPriority": "잘못된 작업 우선순위입니다",
+      "invalidStatus": "잘못된 작업 상태입니다",
+      "invalidDescription": "설명은 텍스트여야 합니다",
+      "descriptionTooLong": "설명은 2000자 이하여야 합니다",
+      "invalidContact": "잘못된 연락처 참조입니다",
+      "invalidAssignee": "잘못된 담당자 참조입니다",
+      "contactNotFound": "이 계정에서 연락처를 찾을 수 없습니다",
+      "assigneeNotFound": "담당자가 이 계정의 구성원이 아닙니다"
+    }
+  },
+  "Tasks": {
+    "page": {
+      "title": "작업 관리자",
+      "subtitle": "시간 기준으로 후속 조치, 메시지 알림 및 팀 할 일을 예약하세요.",
+      "newTask": "새 작업",
+      "retry": "다시 시도"
+    },
+    "loadFailed": "작업을 불러오지 못했습니다.",
+    "readOnlyHint": "읽기 전용 — 현재 역할로는 작업을 수정할 수 없습니다",
+    "summary": {
+      "overdue": "기한 초과",
+      "today": "오늘 마감",
+      "upcoming": "예정됨",
+      "completed": "완료됨"
+    },
+    "tabs": {
+      "allOpen": "진행 중 ({count})",
+      "overdue": "기한 초과 ({count})",
+      "today": "오늘 ({count})",
+      "upcoming": "예정됨 ({count})",
+      "completed": "완료됨 ({count})"
+    },
+    "filters": {
+      "searchPlaceholder": "작업, 메모 또는 연락처 검색...",
+      "allTypes": "모든 유형",
+      "allPriorities": "모든 우선순위",
+      "everyone": "모든 사람",
+      "assignedToMe": "내게 할당됨"
+    },
+    "types": {
+      "follow_up": "후속 조치",
+      "message": "메시지",
+      "call": "전화",
+      "meeting": "회의",
+      "other": "기타"
+    },
+    "priorities": {
+      "low": "낮음",
+      "medium": "보통",
+      "high": "높음"
+    },
+    "time": {
+      "overdue": "기한 초과 ({relative}) · {exact}",
+      "dueAt": "마감 {relative} · {exact}",
+      "completedAt": "완료 {exact}"
+    },
+    "snooze": {
+      "1h": "1시간 뒤로 미루기",
+      "3h": "3시간 뒤로 미루기",
+      "tomorrow_9am": "내일 오전 9:00",
+      "next_week": "다음 주 (오전 9:00)",
+      "custom": "날짜 및 시간 직접 선택…"
+    },
+    "actions": {
+      "markComplete": "완료로 표시",
+      "reopen": "작업 다시 열기",
+      "reschedule": "일정 변경",
+      "edit": "작업 수정",
+      "delete": "작업 삭제",
+      "completedToast": "작업이 완료되었습니다",
+      "reopenedToast": "작업이 다시 열렸습니다",
+      "rescheduledToast": "작업 일정이 변경되었습니다",
+      "deletedToast": "작업이 삭제되었습니다",
+      "updateFailed": "작업을 업데이트하지 못했습니다",
+      "deleteFailed": "작업을 삭제하지 못했습니다"
+    },
+    "empty": {
+      "noTasks": "아직 작업이 없습니다",
+      "noTasksHint": "후속 조치나 메시지 전송을 놓치지 않도록 시간 기반 알림을 만드세요.",
+      "noMatches": "필터와 일치하는 작업이 없습니다",
+      "noMatchesHint": "탭을 전환하거나 검색어와 필터를 지워 보세요."
+    },
+    "deleteDialog": {
+      "title": "작업을 삭제할까요?",
+      "description": "\"{title}\" 작업이 영구적으로 삭제됩니다."
+    },
+    "form": {
+      "createTitle": "새 작업",
+      "editTitle": "작업 수정",
+      "subtitle": "후속 조치, 메시지, 전화 또는 할 일에 대한 시간 기반 알림을 설정하세요.",
+      "typeLabel": "작업 유형",
+      "titleLabel": "작업",
+      "placeholders": {
+        "follow_up": "예: 제안서 관련 Priya 후속 연락",
+        "message": "예: 온보딩 안내 메시지 Rahul에게 보내기",
+        "call": "예: 일정 확인 전화하기",
+        "meeting": "예: Acme 팀과 미팅",
+        "other": "예: 갱신 견적서 준비"
+      },
+      "dueLabel": "마감 날짜 및 시간",
+      "quickDue": {
+        "30m": "30분 후",
+        "1h": "1시간 후",
+        "3h": "3시간 후",
+        "tomorrow_9am": "내일 오전 9시",
+        "in_3_days": "3일 후"
+      },
+      "dateLabel": "날짜",
+      "timeLabel": "시간",
+      "priorityLabel": "우선순위",
+      "assigneeLabel": "담당자",
+      "unassigned": "미지정",
+      "contactLabel": "관련 연락처 (선택)",
+      "clearContact": "지우기",
+      "contactSearchPlaceholder": "이름, 전화번호 또는 이메일로 연락처 검색...",
+      "noContact": "연결된 연락처 없음",
+      "descriptionLabel": "메모 (선택)",
+      "descriptionPlaceholder": "배경 정보, 주요 내용 또는 알림 세부 사항을 입력하세요...",
+      "cancel": "취소",
+      "createButton": "작업 만들기",
+      "saveChanges": "변경 사항 저장",
+      "titleRequired": "작업 제목을 입력하세요",
+      "dueAtRequired": "유효한 마감 날짜와 시간을 선택하세요",
+      "created": "작업이 생성되었습니다",
+      "updated": "작업이 업데이트되었습니다",
+      "saveFailed": "작업을 저장하지 못했습니다"
     }
   }
 }

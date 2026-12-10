@@ -743,3 +743,29 @@ export interface QuickReply {
   created_at: string;
   updated_at: string;
 }
+
+// ============================================================
+// Tasks — time-based CRM task manager (migration 062)
+// ============================================================
+
+export type TaskType = 'follow_up' | 'message' | 'call' | 'meeting' | 'other';
+export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskStatus = 'pending' | 'completed';
+
+export interface Task {
+  id: string;
+  account_id: string;
+  created_by: string | null;
+  assigned_to: string | null;
+  contact_id: string | null;
+  title: string;
+  description: string | null;
+  task_type: TaskType;
+  priority: TaskPriority;
+  status: TaskStatus;
+  due_at: string;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  contact?: Contact | null;
+}

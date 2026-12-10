@@ -23,6 +23,7 @@
     "inbox": "Caixa de entrada",
     "notifications": "Notificações",
     "contacts": "Contatos",
+    "tasks": "Tarefas",
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
     "automations": "Automações",
@@ -32,6 +33,7 @@
     "beta": "Beta",
     "unreadConversations": "{count} {count, plural, =1 {conversa não lida} other {conversas não lidas}}",
     "unreadNotifications": "{count} {count, plural, =1 {notificação não lida} other {notificações não lidas}}",
+    "dueTasks": "{count} {count, plural, =1 {tarefa pendente} other {tarefas pendentes}}",
     "roleOwner": "Proprietário",
     "roleAdmin": "Administrador",
     "roleAgent": "Agente",
@@ -48,6 +50,7 @@
     "inbox": "Caixa de entrada",
     "notifications": "Notificações",
     "contacts": "Contatos",
+    "tasks": "Tarefas",
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
     "automations": "Automações",
@@ -2479,6 +2482,7 @@
       "createFlows": "criar fluxos",
       "createPipelines": "criar pipelines",
       "createDeals": "criar negócios",
+      "createTasks": "criar tarefas",
       "sendMessages": "enviar mensagens"
     }
   },
@@ -3018,6 +3022,138 @@
       "submitFailed": "Falha ao enviar o modelo.",
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
+    },
+    "tasks": {
+      "titleRequired": "O título da tarefa é obrigatório",
+      "titleTooLong": "O título da tarefa deve ter no máximo 200 caracteres",
+      "dueAtRequired": "É necessária uma data e hora de vencimento válida",
+      "invalidType": "Tipo de tarefa inválido",
+      "invalidPriority": "Prioridade de tarefa inválida",
+      "invalidStatus": "Status de tarefa inválido",
+      "invalidDescription": "A descrição deve ser um texto",
+      "descriptionTooLong": "A descrição deve ter no máximo 2000 caracteres",
+      "invalidContact": "Referência de contato inválida",
+      "invalidAssignee": "Referência de responsável inválida",
+      "contactNotFound": "Contato não encontrado nesta conta",
+      "assigneeNotFound": "O responsável não é membro desta conta"
+    }
+  },
+  "Tasks": {
+    "page": {
+      "title": "Gerenciador de tarefas",
+      "subtitle": "Agende acompanhamentos, lembretes de mensagens e pendências por horário.",
+      "newTask": "Nova tarefa",
+      "retry": "Tentar novamente"
+    },
+    "loadFailed": "Não foi possível carregar as tarefas.",
+    "readOnlyHint": "Somente leitura — sua função não pode atualizar tarefas",
+    "summary": {
+      "overdue": "Atrasadas",
+      "today": "Para hoje",
+      "upcoming": "Próximas",
+      "completed": "Concluídas"
+    },
+    "tabs": {
+      "allOpen": "Abertas ({count})",
+      "overdue": "Atrasadas ({count})",
+      "today": "Hoje ({count})",
+      "upcoming": "Próximas ({count})",
+      "completed": "Concluídas ({count})"
+    },
+    "filters": {
+      "searchPlaceholder": "Buscar tarefas, notas ou contatos...",
+      "allTypes": "Todos os tipos",
+      "allPriorities": "Todas as prioridades",
+      "everyone": "Todos",
+      "assignedToMe": "Atribuídas a mim"
+    },
+    "types": {
+      "follow_up": "Acompanhamento",
+      "message": "Mensagem",
+      "call": "Ligação",
+      "meeting": "Reunião",
+      "other": "Outro"
+    },
+    "priorities": {
+      "low": "Baixa",
+      "medium": "Média",
+      "high": "Alta"
+    },
+    "time": {
+      "overdue": "Atrasada ({relative}) · {exact}",
+      "dueAt": "Vence {relative} · {exact}",
+      "completedAt": "Concluída {exact}"
+    },
+    "snooze": {
+      "1h": "Adiar +1 hora",
+      "3h": "Adiar +3 horas",
+      "tomorrow_9am": "Amanhã às 9:00",
+      "next_week": "Próxima semana (9:00)",
+      "custom": "Escolher data e hora…"
+    },
+    "actions": {
+      "markComplete": "Marcar como concluída",
+      "reopen": "Reabrir tarefa",
+      "reschedule": "Reagendar",
+      "edit": "Editar tarefa",
+      "delete": "Excluir tarefa",
+      "completedToast": "Tarefa concluída",
+      "reopenedToast": "Tarefa reaberta",
+      "rescheduledToast": "Tarefa reagendada",
+      "deletedToast": "Tarefa excluída",
+      "updateFailed": "Não foi possível atualizar a tarefa",
+      "deleteFailed": "Não foi possível excluir a tarefa"
+    },
+    "empty": {
+      "noTasks": "Nenhuma tarefa ainda",
+      "noTasksHint": "Crie lembretes por horário para fazer acompanhamento ou enviar mensagem a alguém no prazo.",
+      "noMatches": "Nenhuma tarefa corresponde aos filtros",
+      "noMatchesHint": "Tente trocar de aba ou limpar a busca e os filtros."
+    },
+    "deleteDialog": {
+      "title": "Excluir tarefa?",
+      "description": "Isso removerá permanentemente \"{title}\"."
+    },
+    "form": {
+      "createTitle": "Nova tarefa",
+      "editTitle": "Editar tarefa",
+      "subtitle": "Defina um lembrete por horário para acompanhamento, mensagem, ligação ou pendência.",
+      "typeLabel": "Tipo de tarefa",
+      "titleLabel": "Tarefa",
+      "placeholders": {
+        "follow_up": "ex., Fazer acompanhamento com Priya sobre a proposta",
+        "message": "ex., Enviar mensagem para Rahul com os detalhes",
+        "call": "ex., Ligar para o cliente para confirmar horário",
+        "meeting": "ex., Reunião de alinhamento com a equipe Acme",
+        "other": "ex., Preparar orçamento de renovação"
+      },
+      "dueLabel": "Data e hora de vencimento",
+      "quickDue": {
+        "30m": "Em 30m",
+        "1h": "Em 1h",
+        "3h": "Em 3h",
+        "tomorrow_9am": "Amanhã 9:00",
+        "in_3_days": "Em 3 dias"
+      },
+      "dateLabel": "Data",
+      "timeLabel": "Hora",
+      "priorityLabel": "Prioridade",
+      "assigneeLabel": "Atribuída a",
+      "unassigned": "Não atribuída",
+      "contactLabel": "Contato relacionado (opcional)",
+      "clearContact": "Limpar",
+      "contactSearchPlaceholder": "Buscar contatos por nome, telefone ou e-mail...",
+      "noContact": "Nenhum contato vinculado",
+      "descriptionLabel": "Notas (opcional)",
+      "descriptionPlaceholder": "Adicione contexto, pontos principais ou detalhes do lembrete...",
+      "cancel": "Cancelar",
+      "createButton": "Criar tarefa",
+      "saveChanges": "Salvar alterações",
+      "titleRequired": "Informe um título para a tarefa",
+      "dueAtRequired": "Escolha uma data e hora válida",
+      "created": "Tarefa criada",
+      "updated": "Tarefa atualizada",
+      "saveFailed": "Não foi possível salvar a tarefa"
     }
   }
 }

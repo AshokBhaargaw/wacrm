@@ -23,6 +23,7 @@
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
+    "tasks": "Tasks",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
@@ -32,6 +33,7 @@
     "beta": "Beta",
     "unreadConversations": "{count} unread {count, plural, =1 {conversation} other {conversations}}",
     "unreadNotifications": "{count} unread {count, plural, =1 {notification} other {notifications}}",
+    "dueTasks": "{count} {count, plural, =1 {due task} other {due tasks}}",
     "roleOwner": "Owner",
     "roleAdmin": "Admin",
     "roleAgent": "Agent",
@@ -48,6 +50,7 @@
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
+    "tasks": "Tasks",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
@@ -2479,6 +2482,7 @@
       "createFlows": "create flows",
       "createPipelines": "create pipelines",
       "createDeals": "create deals",
+      "createTasks": "create tasks",
       "sendMessages": "send messages"
     }
   },
@@ -3018,6 +3022,138 @@
       "submitFailed": "Failed to submit template.",
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
+    },
+    "tasks": {
+      "titleRequired": "Task title is required",
+      "titleTooLong": "Task title must be 200 characters or fewer",
+      "dueAtRequired": "A valid due date and time is required",
+      "invalidType": "Invalid task type",
+      "invalidPriority": "Invalid task priority",
+      "invalidStatus": "Invalid task status",
+      "invalidDescription": "Description must be text",
+      "descriptionTooLong": "Description must be 2000 characters or fewer",
+      "invalidContact": "Invalid contact reference",
+      "invalidAssignee": "Invalid assignee reference",
+      "contactNotFound": "Contact not found in this account",
+      "assigneeNotFound": "Assignee is not a member of this account"
+    }
+  },
+  "Tasks": {
+    "page": {
+      "title": "Task Manager",
+      "subtitle": "Schedule follow-ups, message reminders, and team to-dos by time.",
+      "newTask": "New Task",
+      "retry": "Try again"
+    },
+    "loadFailed": "Couldn't load tasks.",
+    "readOnlyHint": "Read-only — your role can't update tasks",
+    "summary": {
+      "overdue": "Overdue",
+      "today": "Due today",
+      "upcoming": "Upcoming",
+      "completed": "Completed"
+    },
+    "tabs": {
+      "allOpen": "All open ({count})",
+      "overdue": "Overdue ({count})",
+      "today": "Today ({count})",
+      "upcoming": "Upcoming ({count})",
+      "completed": "Completed ({count})"
+    },
+    "filters": {
+      "searchPlaceholder": "Search tasks, notes, or contacts...",
+      "allTypes": "All types",
+      "allPriorities": "All priorities",
+      "everyone": "Everyone",
+      "assignedToMe": "Assigned to me"
+    },
+    "types": {
+      "follow_up": "Follow up",
+      "message": "Message",
+      "call": "Call",
+      "meeting": "Meeting",
+      "other": "Other"
+    },
+    "priorities": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "time": {
+      "overdue": "Overdue ({relative}) · {exact}",
+      "dueAt": "Due {relative} · {exact}",
+      "completedAt": "Completed {exact}"
+    },
+    "snooze": {
+      "1h": "Reschedule +1 hour",
+      "3h": "Reschedule +3 hours",
+      "tomorrow_9am": "Tomorrow at 9:00 AM",
+      "next_week": "Next week (9:00 AM)",
+      "custom": "Pick custom date & time…"
+    },
+    "actions": {
+      "markComplete": "Mark as completed",
+      "reopen": "Reopen task",
+      "reschedule": "Reschedule",
+      "edit": "Edit task",
+      "delete": "Delete task",
+      "completedToast": "Task marked completed",
+      "reopenedToast": "Task reopened",
+      "rescheduledToast": "Task rescheduled",
+      "deletedToast": "Task deleted",
+      "updateFailed": "Couldn't update task",
+      "deleteFailed": "Couldn't delete task"
+    },
+    "empty": {
+      "noTasks": "No tasks yet",
+      "noTasksHint": "Create time-based reminders to follow up or message someone on schedule.",
+      "noMatches": "No tasks match your filters",
+      "noMatchesHint": "Try switching tabs or clearing your search and filters."
+    },
+    "deleteDialog": {
+      "title": "Delete task?",
+      "description": "This will permanently remove \"{title}\"."
+    },
+    "form": {
+      "createTitle": "New Task",
+      "editTitle": "Edit Task",
+      "subtitle": "Set a time-based reminder for a follow-up, message, call, or to-do.",
+      "typeLabel": "Task type",
+      "titleLabel": "Task",
+      "placeholders": {
+        "follow_up": "e.g., Follow up with Priya on proposal",
+        "message": "e.g., Message Rahul with onboarding details",
+        "call": "e.g., Call client to confirm schedule",
+        "meeting": "e.g., Discovery sync with Acme team",
+        "other": "e.g., Prepare renewal quote"
+      },
+      "dueLabel": "Due date & time",
+      "quickDue": {
+        "30m": "In 30m",
+        "1h": "In 1h",
+        "3h": "In 3h",
+        "tomorrow_9am": "Tomorrow 9 AM",
+        "in_3_days": "In 3 days"
+      },
+      "dateLabel": "Date",
+      "timeLabel": "Time",
+      "priorityLabel": "Priority",
+      "assigneeLabel": "Assigned to",
+      "unassigned": "Unassigned",
+      "contactLabel": "Related contact (optional)",
+      "clearContact": "Clear",
+      "contactSearchPlaceholder": "Search contacts by name, phone, or email...",
+      "noContact": "No contact linked",
+      "descriptionLabel": "Notes (optional)",
+      "descriptionPlaceholder": "Add context, talking points, or reminder details...",
+      "cancel": "Cancel",
+      "createButton": "Create task",
+      "saveChanges": "Save changes",
+      "titleRequired": "Please enter a task title",
+      "dueAtRequired": "Please pick a valid due date and time",
+      "created": "Task created",
+      "updated": "Task updated",
+      "saveFailed": "Couldn't save task"
     }
   }
 }
