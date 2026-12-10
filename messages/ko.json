@@ -3047,6 +3047,14 @@
     },
     "loadFailed": "작업을 불러오지 못했습니다.",
     "readOnlyHint": "읽기 전용 — 현재 역할로는 작업을 수정할 수 없습니다",
+    "quickAdd": {
+      "placeholder": "후속 연락하기, 누군가에게 메시지 보내기...",
+      "addButton": "추가"
+    },
+    "simpleTabs": {
+      "todo": "할 일 ({count})",
+      "done": "완료 ({count})"
+    },
     "summary": {
       "overdue": "기한 초과",
       "today": "오늘 마감",
@@ -3108,7 +3116,9 @@
       "noTasks": "아직 작업이 없습니다",
       "noTasksHint": "후속 조치나 메시지 전송을 놓치지 않도록 시간 기반 알림을 만드세요.",
       "noMatches": "필터와 일치하는 작업이 없습니다",
-      "noMatchesHint": "탭을 전환하거나 검색어와 필터를 지워 보세요."
+      "noMatchesHint": "탭을 전환하거나 검색어와 필터를 지워 보세요.",
+      "noDone": "완료된 작업이 아직 없습니다",
+      "noDoneHint": "완료 표시한 작업이 여기에 표시됩니다."
     },
     "deleteDialog": {
       "title": "작업을 삭제할까요?",

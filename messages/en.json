@@ -3047,6 +3047,14 @@
     },
     "loadFailed": "Couldn't load tasks.",
     "readOnlyHint": "Read-only — your role can't update tasks",
+    "quickAdd": {
+      "placeholder": "Follow up with someone, message someone...",
+      "addButton": "Add"
+    },
+    "simpleTabs": {
+      "todo": "To Do ({count})",
+      "done": "Done ({count})"
+    },
     "summary": {
       "overdue": "Overdue",
       "today": "Due today",
@@ -3108,7 +3116,9 @@
       "noTasks": "No tasks yet",
       "noTasksHint": "Create time-based reminders to follow up or message someone on schedule.",
       "noMatches": "No tasks match your filters",
-      "noMatchesHint": "Try switching tabs or clearing your search and filters."
+      "noMatchesHint": "Try switching tabs or clearing your search and filters.",
+      "noDone": "No completed tasks yet",
+      "noDoneHint": "Tasks you check off will show up here."
     },
     "deleteDialog": {
       "title": "Delete task?",

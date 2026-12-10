@@ -3047,6 +3047,14 @@
     },
     "loadFailed": "No se pudieron cargar las tareas.",
     "readOnlyHint": "Solo lectura: tu rol no puede actualizar tareas",
+    "quickAdd": {
+      "placeholder": "Hacer seguimiento a alguien, escribir a alguien...",
+      "addButton": "Agregar"
+    },
+    "simpleTabs": {
+      "todo": "Pendientes ({count})",
+      "done": "Hechas ({count})"
+    },
     "summary": {
       "overdue": "Vencidas",
       "today": "Para hoy",
@@ -3108,7 +3116,9 @@
       "noTasks": "Aún no hay tareas",
       "noTasksHint": "Crea recordatorios por hora para hacer seguimiento o escribir a alguien a tiempo.",
       "noMatches": "Ninguna tarea coincide con tus filtros",
-      "noMatchesHint": "Prueba cambiar de pestaña o limpiar la búsqueda y los filtros."
+      "noMatchesHint": "Prueba cambiar de pestaña o limpiar la búsqueda y los filtros.",
+      "noDone": "Aún no hay tareas completadas",
+      "noDoneHint": "Las tareas que marques como hechas aparecerán aquí."
     },
     "deleteDialog": {
       "title": "¿Eliminar tarea?",

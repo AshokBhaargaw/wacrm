@@ -3047,6 +3047,14 @@
     },
     "loadFailed": "Não foi possível carregar as tarefas.",
     "readOnlyHint": "Somente leitura — sua função não pode atualizar tarefas",
+    "quickAdd": {
+      "placeholder": "Fazer acompanhamento, enviar mensagem para alguém...",
+      "addButton": "Adicionar"
+    },
+    "simpleTabs": {
+      "todo": "A fazer ({count})",
+      "done": "Concluídas ({count})"
+    },
     "summary": {
       "overdue": "Atrasadas",
       "today": "Para hoje",
@@ -3108,7 +3116,9 @@
       "noTasks": "Nenhuma tarefa ainda",
       "noTasksHint": "Crie lembretes por horário para fazer acompanhamento ou enviar mensagem a alguém no prazo.",
       "noMatches": "Nenhuma tarefa corresponde aos filtros",
-      "noMatchesHint": "Tente trocar de aba ou limpar a busca e os filtros."
+      "noMatchesHint": "Tente trocar de aba ou limpar a busca e os filtros.",
+      "noDone": "Nenhuma tarefa concluída ainda",
+      "noDoneHint": "As tarefas concluídas aparecerão aqui."
     },
     "deleteDialog": {
       "title": "Excluir tarefa?",
