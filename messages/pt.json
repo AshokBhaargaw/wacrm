@@ -370,6 +370,7 @@
       "statusPending": "Pendente",
       "statusClosed": "Fechada",
       "assign": "Atribuir",
+      "addTask": "Adicionar tarefa",
       "assigned": "Atribuída",
       "unassign": "Remover atribuição",
       "noTeammates": "Nenhum colega disponível",
@@ -528,7 +529,11 @@
       "removeTag": "Remover {tag}",
       "tagUpdateFailed": "Não foi possível atualizar as tags do contato.",
       "noDeals": "Sem negócios",
-      "addNotePlaceholder": "Adicionar uma nota..."
+      "addNotePlaceholder": "Adicionar uma nota...",
+      "tasks": "Tarefas",
+      "addTask": "Adicionar tarefa",
+      "noTasks": "Nenhuma tarefa pendente",
+      "taskCompleted": "Tarefa concluída"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -3160,6 +3165,7 @@
       "assigneeLabel": "Atribuída a",
       "unassigned": "Não atribuída",
       "contactLabel": "Contato relacionado (opcional)",
+      "linkedContact": "Para o contato:",
       "clearContact": "Limpar",
       "contactSearchPlaceholder": "Buscar contatos por nome, telefone ou e-mail...",
       "noContact": "Nenhum contato vinculado",

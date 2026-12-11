@@ -29,7 +29,9 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
+  CheckSquare,
 } from "lucide-react";
+import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
@@ -201,6 +203,7 @@ export function MessageThread({
   const canSend = useCan("send-messages");
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
+  const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [olderPages, setOlderPages] = useState<{
@@ -1452,6 +1455,19 @@ export function MessageThread({
         </div>
 
         <div className="flex items-center gap-2">
+          {canSend && contact && (
+            <button
+              type="button"
+              onClick={() => setTaskDialogOpen(true)}
+              aria-label={t("addTask")}
+              title={t("addTask")}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("addTask")}</span>
+            </button>
+          )}
+
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just
@@ -1755,6 +1771,14 @@ export function MessageThread({
         activeId={mediaMessageId}
         onActiveIdChange={handleMediaChange}
         contactLabel={contactDisplayName}
+      />
+
+      <TaskFormDialog
+        open={taskDialogOpen}
+        onOpenChange={setTaskDialogOpen}
+        task={null}
+        defaultContact={contact}
+        onSaved={() => {}}
       />
     </div>
   );

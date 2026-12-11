@@ -5,19 +5,22 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
-import type { Contact, Deal, ContactNote, Tag } from "@/types";
+import type { Contact, Deal, ContactNote, Tag, Task } from "@/types";
 import {
   Phone,
   Mail,
   Copy,
   Check,
-  User,
+  CheckSquare,
+  Clock,
   Tag as TagIcon,
   DollarSign,
   StickyNote,
   Plus,
   X,
 } from "lucide-react";
+import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
+import { getTaskBucket } from "@/lib/tasks/time";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +45,7 @@ interface ContactSidebarProps {
 
 export function ContactSidebar({ contact }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
+  const tTasks = useTranslations("Tasks");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
 
@@ -50,6 +54,10 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [copied, setCopied] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
+  const [contactTasks, setContactTasks] = useState<Task[]>([]);
+  const [taskDialogOpen, setTaskDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [savingTags, setSavingTags] = useState(false);
@@ -61,8 +69,8 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
 
     const supabase = createClient();
 
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes, allTagsRes] = await Promise.all([
+    // Fetch deals, notes, tasks, and tags in parallel
+    const [dealsRes, notesRes, tasksRes, tagsRes, allTagsRes] = await Promise.all([
       supabase
         .from("deals")
         .select("*, stage:pipeline_stages(*)")
@@ -74,6 +82,12 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         .eq("contact_id", contact.id)
         .order("created_at", { ascending: false }),
       supabase
+        .from("tasks")
+        .select("*")
+        .eq("contact_id", contact.id)
+        .eq("status", "pending")
+        .order("due_at", { ascending: true }),
+      supabase
         .from("contact_tags")
         .select("id, tag_id, tags(*)")
         .eq("contact_id", contact.id),
@@ -82,6 +96,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
 
     if (dealsRes.data) setDeals(dealsRes.data);
     if (notesRes.data) setNotes(notesRes.data);
+    if (tasksRes.data) setContactTasks(tasksRes.data as Task[]);
     if (allTagsRes.data) setAllTags(allTagsRes.data as Tag[]);
     if (tagsRes.data) {
       const mapped = tagsRes.data
@@ -100,6 +115,54 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContactData();
   }, [fetchContactData]);
+
+  useEffect(() => {
+    if (!accountId || !contact?.id) return;
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`contact-sidebar-tasks:${accountId}:${contact.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "tasks",
+          filter: `account_id=eq.${accountId}`,
+        },
+        () => {
+          void fetchContactData();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [accountId, contact?.id, fetchContactData]);
+
+  const handleCompleteTask = useCallback(
+    async (task: Task) => {
+      setBusyTaskId(task.id);
+      try {
+        const res = await fetch(`/api/tasks/${task.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "completed" }),
+        });
+        if (!res.ok) {
+          toast.error(tTasks("actions.updateFailed"));
+          return;
+        }
+        setContactTasks((prev) => prev.filter((item) => item.id !== task.id));
+        toast.success(tSidebar("taskCompleted"));
+      } catch {
+        toast.error(tTasks("actions.updateFailed"));
+      } finally {
+        setBusyTaskId(null);
+      }
+    },
+    [tSidebar, tTasks],
+  );
 
   const handleToggleTag = useCallback(async (tagId: string) => {
     if (!contact || savingTags) return;
@@ -311,6 +374,92 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           {/* Divider */}
           <div className="my-4 border-t border-border" />
 
+          {/* Tasks */}
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <CheckSquare className="h-3 w-3" />
+                {tSidebar("tasks")}
+              </div>
+              {canManageContactTags && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTask(null);
+                    setTaskDialogOpen(true);
+                  }}
+                  style={{ cursor: "pointer" }}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                >
+                  <Plus className="h-3 w-3" />
+                  {tSidebar("addTask")}
+                </button>
+              )}
+            </div>
+
+            <div className="mt-2 space-y-2">
+              {contactTasks.length === 0 ? (
+                <p className="px-1 text-xs text-muted-foreground">
+                  {tSidebar("noTasks")}
+                </p>
+              ) : (
+                contactTasks.map((task) => {
+                  const bucket = getTaskBucket(task);
+                  const isOverdue = bucket === "overdue";
+                  const isToday = bucket === "today";
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex items-start gap-2 rounded-lg bg-muted px-2.5 py-2"
+                    >
+                      <button
+                        type="button"
+                        disabled={!canManageContactTags || busyTaskId === task.id}
+                        onClick={() => void handleCompleteTask(task)}
+                        aria-label={tTasks("actions.markComplete")}
+                        title={tTasks("actions.markComplete")}
+                        className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 bg-background transition-colors hover:border-primary disabled:opacity-50"
+                      />
+                      <button
+                        type="button"
+                        disabled={!canManageContactTags}
+                        onClick={() => {
+                          setEditingTask(task);
+                          setTaskDialogOpen(true);
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-xs font-medium text-foreground">
+                          {task.title}
+                        </p>
+                        <p
+                          className={cn(
+                            "mt-0.5 flex items-center gap-1 text-[10px]",
+                            isOverdue
+                              ? "font-medium text-destructive"
+                              : isToday
+                                ? "font-medium text-amber-600 dark:text-amber-400"
+                                : "text-muted-foreground",
+                          )}
+                        >
+                          <Clock className="h-2.5 w-2.5 shrink-0" />
+                          <span>
+                            {format(new Date(task.due_at), "PPp", {
+                              locale: dateLocale,
+                            })}
+                          </span>
+                        </p>
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Divider */}
+          <div className="my-4 border-t border-border" />
+
           {/* Active Deals */}
           <div>
             <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -399,6 +548,26 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           </div>
         </div>
       </ScrollArea>
+
+      <TaskFormDialog
+        open={taskDialogOpen}
+        onOpenChange={(open) => {
+          setTaskDialogOpen(open);
+          if (!open) setEditingTask(null);
+        }}
+        task={editingTask}
+        defaultContact={contact}
+        onSaved={(saved) => {
+          setContactTasks((prev) => {
+            if (saved.status === "completed") {
+              return prev.filter((item) => item.id !== saved.id);
+            }
+            const idx = prev.findIndex((item) => item.id === saved.id);
+            const next = idx === -1 ? [...prev, saved] : prev.map((item) => (item.id === saved.id ? saved : item));
+            return next.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
+          });
+        }}
+      />
     </div>
   );
 }

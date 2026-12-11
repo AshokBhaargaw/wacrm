@@ -370,6 +370,7 @@
       "statusPending": "대기 중",
       "statusClosed": "닫힘",
       "assign": "담당자 지정",
+      "addTask": "작업 추가",
       "assigned": "담당자 지정됨",
       "unassign": "담당자 해제",
       "noTeammates": "지정 가능한 팀원이 없습니다",
@@ -528,7 +529,11 @@
       "removeTag": "{tag} 태그 제거",
       "tagUpdateFailed": "연락처 태그를 업데이트하지 못했습니다.",
       "noDeals": "딜 없음",
-      "addNotePlaceholder": "메모 추가..."
+      "addNotePlaceholder": "메모 추가...",
+      "tasks": "작업",
+      "addTask": "작업 추가",
+      "noTasks": "예정된 작업 없음",
+      "taskCompleted": "작업이 완료되었습니다"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -3160,6 +3165,7 @@
       "assigneeLabel": "담당자",
       "unassigned": "미지정",
       "contactLabel": "관련 연락처 (선택)",
+      "linkedContact": "연결된 연락처:",
       "clearContact": "지우기",
       "contactSearchPlaceholder": "이름, 전화번호 또는 이메일로 연락처 검색...",
       "noContact": "연결된 연락처 없음",

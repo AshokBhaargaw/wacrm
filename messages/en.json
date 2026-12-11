@@ -370,6 +370,7 @@
       "statusPending": "Pending",
       "statusClosed": "Closed",
       "assign": "Assign",
+      "addTask": "Add task",
       "assigned": "Assigned",
       "unassign": "Unassign",
       "noTeammates": "No teammates available",
@@ -528,7 +529,11 @@
       "removeTag": "Remove {tag}",
       "tagUpdateFailed": "Could not update contact tags.",
       "noDeals": "No deals",
-      "addNotePlaceholder": "Add a note..."
+      "addNotePlaceholder": "Add a note...",
+      "tasks": "Tasks",
+      "addTask": "Add task",
+      "noTasks": "No open tasks",
+      "taskCompleted": "Task completed"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -3160,6 +3165,7 @@
       "assigneeLabel": "Assigned to",
       "unassigned": "Unassigned",
       "contactLabel": "Related contact (optional)",
+      "linkedContact": "For contact:",
       "clearContact": "Clear",
       "contactSearchPlaceholder": "Search contacts by name, phone, or email...",
       "noContact": "No contact linked",
