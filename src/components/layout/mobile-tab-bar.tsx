@@ -58,6 +58,8 @@ export function MobileTabBar() {
             item.href === "/inbox" && totalUnread > 0 && !isActive;
           const showNotificationBadge =
             item.href === "/notifications" && unreadNotifications > 0;
+          const showTasksBadge =
+            item.href === "/tasks" && dueTasksCount > 0;
 
           return (
             <Link
@@ -97,6 +99,16 @@ export function MobileTabBar() {
                     className="absolute -top-0.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground"
                   >
                     {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                  </span>
+                )}
+                {showTasksBadge && (
+                  <span
+                    aria-label={t("dueTasks", {
+                      count: dueTasksCount,
+                    })}
+                    className="absolute -top-0.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-500"
+                  >
+                    {dueTasksCount > 9 ? "9+" : dueTasksCount}
                   </span>
                 )}
               </span>
@@ -187,6 +199,16 @@ export function MobileTabBar() {
                   <span className="min-w-0 flex-1 truncate">
                     {t(item.labelKey as string)}
                   </span>
+                  {item.href === "/notifications" && unreadNotifications > 0 && (
+                    <span
+                      aria-label={t("unreadNotifications", {
+                        count: unreadNotifications,
+                      })}
+                      className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+                    >
+                      {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                    </span>
+                  )}
                   {item.href === "/tasks" && dueTasksCount > 0 && (
                     <span
                       aria-label={t("dueTasks", { count: dueTasksCount })}
