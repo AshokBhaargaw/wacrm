@@ -43,6 +43,10 @@ const h = vi.hoisted(() => ({
     broadcastRecipient: null as { id: string; status: string } | null,
     /** Patches applied to that broadcast_recipients row. */
     recipientUpdates: [] as Record<string, unknown>[],
+    /** accounts.new_contact_name_prefix for the resolved account. */
+    newContactNamePrefix: '' as string | null | undefined,
+    /** Error returned by the accounts query, if any. */
+    accountsQueryError: null as { message: string } | null,
   },
 }))
 
@@ -76,6 +80,20 @@ vi.mock('@supabase/supabase-js', () => ({
                   error: null,
                 })
               },
+            }),
+          }
+        case 'accounts':
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () =>
+                  Promise.resolve({
+                    data: h.state.accountsQueryError
+                      ? null
+                      : { new_contact_name_prefix: h.state.newContactNamePrefix },
+                    error: h.state.accountsQueryError,
+                  }),
+              }),
             }),
           }
         case 'conversations':
@@ -381,6 +399,8 @@ beforeEach(() => {
   h.state.whatsappConfigLookups = []
   h.state.broadcastRecipient = null
   h.state.recipientUpdates = []
+  h.state.newContactNamePrefix = ''
+  h.state.accountsQueryError = null
   mockFindExistingContact.mockResolvedValue({
     id: 'contact-1',
     name: 'Ada',
@@ -1227,5 +1247,125 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('inbound webhook: new contact name prefix', () => {
+  it('prepends the configured prefix to a new contact profile name', async () => {
+    h.state.newContactNamePrefix = 'WA - '
+    mockFindExistingContact.mockResolvedValue(null)
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '15551230000', profile: { name: 'Ada' } }])
+
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.contactInserts[0]).toMatchObject({
+      phone: '15551230000',
+      name: 'WA - Ada',
+    })
+  })
+
+  it('prepends the configured prefix to the phone number when no profile name is sent', async () => {
+    h.state.newContactNamePrefix = 'Lead - '
+    mockFindExistingContact.mockResolvedValue(null)
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '15551230000', profile: {} }])
+
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.contactInserts[0]).toMatchObject({
+      phone: '15551230000',
+      name: 'Lead - 15551230000',
+    })
+  })
+
+  it('keeps the prefix intact on subsequent messages instead of overwriting with bare name', async () => {
+    h.state.newContactNamePrefix = 'WA - '
+    mockFindExistingContact.mockResolvedValue({
+      id: 'contact-1',
+      name: 'WA - Ada',
+      phone: '15551230000',
+    })
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '15551230000', profile: { name: 'Ada' } }])
+
+    expect(h.state.contactInserts).toHaveLength(0)
+    expect(h.state.contactUpdates).toHaveLength(0)
+  })
+
+  it('keeps the prefix when Meta later supplies a profile name for a phone-named contact', async () => {
+    h.state.newContactNamePrefix = 'WA - '
+    mockFindExistingContact.mockResolvedValue({
+      id: 'contact-1',
+      name: 'WA - 15551230000',
+      phone: '15551230000',
+    })
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '15551230000', profile: { name: 'Ada' } }])
+
+    expect(h.state.contactUpdates).toHaveLength(1)
+    expect(h.state.contactUpdates[0]).toMatchObject({ name: 'WA - Ada' })
+  })
+
+  it('does not add the prefix to pre-existing unprefixed contacts', async () => {
+    h.state.newContactNamePrefix = 'WA - '
+    mockFindExistingContact.mockResolvedValue({
+      id: 'contact-1',
+      name: 'Ada',
+      phone: '15551230000',
+    })
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '15551230000', profile: { name: 'Ada' } }])
+
+    expect(h.state.contactUpdates).toHaveLength(0)
+  })
+
+  it('falls back to unprefixed names if loading accounts fails', async () => {
+    h.state.accountsQueryError = { message: 'column does not exist' }
+    mockFindExistingContact.mockResolvedValue(null)
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '15551230000', profile: { name: 'Ada' } }])
+
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.contactInserts[0]).toMatchObject({
+      phone: '15551230000',
+      name: 'Ada',
+    })
+  })
+
+  it('applies the prefix when creating a contact from smb_message_echoes', async () => {
+    h.state.newContactNamePrefix = 'WA - '
+    mockFindExistingContact.mockResolvedValue(null)
+
+    const body = {
+      entry: [
+        {
+          changes: [
+            {
+              field: 'smb_message_echoes',
+              value: {
+                metadata: { phone_number_id: 'pn-1' },
+                contacts: [{ wa_id: '15551230000', profile: {} }],
+                message_echoes: [
+                  {
+                    id: 'wamid.ECHO1',
+                    to: '15551230000',
+                    timestamp: '1700000000',
+                    type: 'text',
+                    text: { body: 'hello from app' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    }
+    await POST(signedPost(JSON.stringify(body)))
+    for (const cb of h.state.afterCallbacks) await cb()
+
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.contactInserts[0]).toMatchObject({
+      phone: '15551230000',
+      name: 'WA - 15551230000',
+    })
   })
 })

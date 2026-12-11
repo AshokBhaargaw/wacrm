@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyContactNamePrefix,
+  CONTACT_NAME_PREFIX_MAX_LENGTH,
   contactHandle,
   hasUsableIdentity,
   identityDisplayName,
   isBusinessScopedUserId,
+  normalizeContactNamePrefix,
   resolveContactSendTarget,
   resolveInboundIdentity,
 } from './wa-identity'
@@ -191,6 +194,73 @@ describe('identityDisplayName', () => {
         resolveInboundIdentity({ from_user_id: 'US.13491208655302741918' })
       )
     ).toBe('US.13491208655302741918')
+  })
+
+  it('prepends a configured prefix to name, username, phone, or BSUID', () => {
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity({ from: '15551230000' }, LEGACY_CONTACT),
+        'WA - '
+      )
+    ).toBe('WA - Ada')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity({ from: '15551230000' }),
+        'WA - '
+      )
+    ).toBe('WA - 15551230000')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity({ from_user_id: 'US.13491208655302741918' }),
+        'Lead-'
+      )
+    ).toBe('Lead-US.13491208655302741918')
+  })
+
+  it('ignores empty or whitespace-only prefixes and avoids double-prefixing', () => {
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity({ from: '15551230000' }, LEGACY_CONTACT),
+        '   '
+      )
+    ).toBe('Ada')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '15551230000' },
+          { profile: { name: 'WA - Ada' }, wa_id: '15551230000' }
+        ),
+        'WA - '
+      )
+    ).toBe('WA - Ada')
+  })
+})
+
+describe('normalizeContactNamePrefix & applyContactNamePrefix', () => {
+  it('treats null, undefined, empty, and whitespace-only values as empty', () => {
+    expect(normalizeContactNamePrefix(null)).toBe('')
+    expect(normalizeContactNamePrefix(undefined)).toBe('')
+    expect(normalizeContactNamePrefix('')).toBe('')
+    expect(normalizeContactNamePrefix('   \t ')).toBe('')
+  })
+
+  it('strips leading whitespace while preserving intentional trailing spaces', () => {
+    expect(normalizeContactNamePrefix('  WA - ')).toBe('WA - ')
+    expect(normalizeContactNamePrefix('Lead-')).toBe('Lead-')
+  })
+
+  it('caps prefix length at CONTACT_NAME_PREFIX_MAX_LENGTH', () => {
+    const overlong = 'x'.repeat(CONTACT_NAME_PREFIX_MAX_LENGTH + 15)
+    expect(normalizeContactNamePrefix(overlong)).toHaveLength(
+      CONTACT_NAME_PREFIX_MAX_LENGTH
+    )
+  })
+
+  it('does not prefix an empty display name', () => {
+    expect(applyContactNamePrefix('', 'WA - ')).toBe('')
   })
 })
 

@@ -57,6 +57,8 @@ export interface Account {
   name: string;
   /** auth.users.id of the immutable owner. */
   owner_user_id: string;
+  /** Optional prefix prepended to auto-saved WhatsApp contact names. */
+  new_contact_name_prefix?: string;
   created_at: string;
   updated_at: string;
 }

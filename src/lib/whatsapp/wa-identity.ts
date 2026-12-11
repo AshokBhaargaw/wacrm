@@ -130,17 +130,58 @@ export function hasUsableIdentity(identity: WaIdentity): boolean {
   return !!identity.phone || !!identity.waUserId
 }
 
+export const CONTACT_NAME_PREFIX_MAX_LENGTH = 64
+
+/**
+ * Normalize a configured new-contact name prefix.
+ *
+ * Whitespace-only values disable prefixing (`''`), while intentional
+ * trailing spaces (e.g. `"WA - "`) are preserved so `"WA - Ada"`
+ * formats exactly as the user configured.
+ */
+export function normalizeContactNamePrefix(
+  raw: string | null | undefined
+): string {
+  if (!raw) return ''
+  const trimmedStart = raw.replace(/^\s+/, '')
+  if (!trimmedStart.trim()) return ''
+  const bounded = trimmedStart.slice(0, CONTACT_NAME_PREFIX_MAX_LENGTH)
+  return bounded.trim() ? bounded : ''
+}
+
+/**
+ * Prepend `prefix` to `displayName` when both are non-empty, avoiding
+ * double-prefixing if `displayName` already starts with `prefix`.
+ */
+export function applyContactNamePrefix(
+  displayName: string,
+  prefix: string | null | undefined
+): string {
+  const cleanPrefix = normalizeContactNamePrefix(prefix)
+  if (!cleanPrefix || !displayName) return displayName
+  if (displayName.startsWith(cleanPrefix)) return displayName
+  return `${cleanPrefix}${displayName}`
+}
+
 /**
  * Best available label for a contact row's `name`, which is what the
  * inbox and contact list render. Prefers the profile name, then the
  * username, then the phone, and only falls back to the BSUID — an
  * opaque string, but better than a blank row.
+ *
+ * When `prefix` is non-empty, prepends it to the resolved label.
  */
-export function identityDisplayName(identity: WaIdentity): string {
-  if (identity.name) return identity.name
-  if (identity.waUsername) return identity.waUsername
-  if (identity.phone) return identity.phone
-  return identity.waUserId ?? ''
+export function identityDisplayName(
+  identity: WaIdentity,
+  prefix?: string | null
+): string {
+  const base =
+    identity.name ||
+    identity.waUsername ||
+    identity.phone ||
+    identity.waUserId ||
+    ''
+  return applyContactNamePrefix(base, prefix)
 }
 
 /**

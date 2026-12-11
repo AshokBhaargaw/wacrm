@@ -5,8 +5,10 @@ import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
+  applyContactNamePrefix,
   hasUsableIdentity,
   identityDisplayName,
+  normalizeContactNamePrefix,
   resolveInboundIdentity,
   type WaContactPayload,
   type WaIdentity,
@@ -378,7 +380,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           value.metadata?.phone_number_id
         )
         if (!resolved) continue
-        const { config, decryptedAccessToken } = resolved
+        const { config, decryptedAccessToken, newContactNamePrefix } = resolved
         for (let i = 0; i < value.message_echoes.length; i++) {
           const echo = value.message_echoes[i]
           const contact = value.contacts?.[i] || value.contacts?.[0]
@@ -388,7 +390,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
             config.account_id,
             config.user_id,
             decryptedAccessToken,
-            config.mirror_inbound_media !== false
+            config.mirror_inbound_media !== false,
+            newContactNamePrefix
           )
         }
         continue
@@ -401,7 +404,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         value.metadata?.phone_number_id
       )
       if (!resolved) continue
-      const { config, decryptedAccessToken } = resolved
+      const { config, decryptedAccessToken, newContactNamePrefix } = resolved
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
@@ -421,7 +424,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false
+          config.mirror_inbound_media !== false,
+          newContactNamePrefix
         )
       }
     }
@@ -606,6 +610,23 @@ function mapWhatsAppContentType(type: string): string {
   return 'text'
 }
 
+async function loadNewContactNamePrefix(accountId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin()
+    .from('accounts')
+    .select('new_contact_name_prefix')
+    .eq('id', accountId)
+    .maybeSingle()
+
+  if (error) {
+    // Non-fatal: an un-migrated DB or transient read failure should never
+    // drop inbound messages; fall back to unprefixed contact names.
+    console.warn('[webhook] failed to load new_contact_name_prefix:', error.message)
+    return ''
+  }
+
+  return normalizeContactNamePrefix(data?.new_contact_name_prefix)
+}
+
 async function resolveConfigForPhoneNumber(phoneNumberId: string | undefined) {
   if (!phoneNumberId) return null
 
@@ -640,9 +661,11 @@ async function resolveConfigForPhoneNumber(phoneNumberId: string | undefined) {
   }
 
   const config = configRows[0]
+  const newContactNamePrefix = await loadNewContactNamePrefix(config.account_id)
   return {
     config,
     decryptedAccessToken: decrypt(config.access_token),
+    newContactNamePrefix,
   }
 }
 
@@ -652,7 +675,8 @@ async function processMessageEcho(
   accountId: string,
   configOwnerUserId: string,
   accessToken: string,
-  mirrorMedia: boolean
+  mirrorMedia: boolean,
+  newContactNamePrefix: string
 ) {
   const identity = resolveInboundIdentity(
     {
@@ -673,7 +697,8 @@ async function processMessageEcho(
   const contactOutcome = await findOrCreateContact(
     accountId,
     configOwnerUserId,
-    identity
+    identity,
+    newContactNamePrefix
   )
   if (!contactOutcome) return
   const contactRecord = contactOutcome.contact
@@ -787,7 +812,8 @@ async function processMessage(
   accessToken: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
-  mirrorMedia: boolean
+  mirrorMedia: boolean,
+  newContactNamePrefix: string
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
@@ -807,7 +833,8 @@ async function processMessage(
   const contactOutcome = await findOrCreateContact(
     accountId,
     configOwnerUserId,
-    identity
+    identity,
+    newContactNamePrefix
   )
   if (!contactOutcome) return
   const contactRecord = contactOutcome.contact
@@ -1455,7 +1482,8 @@ async function findContactByWaUserId(
  */
 function contactIdentityPatch(
   existing: ContactRow,
-  identity: WaIdentity
+  identity: WaIdentity,
+  newContactNamePrefix = ''
 ): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {}
 
@@ -1464,8 +1492,21 @@ function contactIdentityPatch(
   // for a brand-new row but would clobber an agent's hand-edited name
   // on every inbound message from a contact with no WhatsApp profile
   // name.
-  const name = identity.name || identity.waUsername
-  if (name && name !== existing.name) patch.name = name
+  //
+  // When the account configures a new-contact prefix and this contact's
+  // stored name already carries that prefix (or is currently blank), keep
+  // the prefix intact instead of stripping it back to Meta's bare name
+  // on the customer's second message.
+  const rawName = identity.name || identity.waUsername
+  if (rawName) {
+    const cleanPrefix = normalizeContactNamePrefix(newContactNamePrefix)
+    const existingName = typeof existing.name === 'string' ? existing.name : ''
+    const effectiveName =
+      cleanPrefix && (!existingName || existingName.startsWith(cleanPrefix))
+        ? applyContactNamePrefix(rawName, cleanPrefix)
+        : rawName
+    if (effectiveName !== existing.name) patch.name = effectiveName
+  }
 
   if (identity.waUserId && identity.waUserId !== existing.wa_user_id) {
     patch.wa_user_id = identity.waUserId
@@ -1492,7 +1533,8 @@ function contactIdentityPatch(
 async function findOrCreateContact(
   accountId: string,
   configOwnerUserId: string,
-  identity: WaIdentity
+  identity: WaIdentity,
+  newContactNamePrefix = ''
 ): Promise<ContactOutcome | null> {
   // BSUID first when we have one. It's stable per (user, business
   // portfolio) and, unlike the phone number, Meta will keep sending it
@@ -1513,7 +1555,11 @@ async function findOrCreateContact(
   }
 
   if (existingContact) {
-    const patch = contactIdentityPatch(existingContact, identity)
+    const patch = contactIdentityPatch(
+      existingContact,
+      identity,
+      newContactNamePrefix
+    )
     if (patch) {
       const { data: updated, error: updateError } = await supabaseAdmin()
         .from('contacts')
@@ -1552,7 +1598,7 @@ async function findOrCreateContact(
       account_id: accountId,
       user_id: configOwnerUserId,
       phone: identity.phone,
-      name: identityDisplayName(identity),
+      name: identityDisplayName(identity, newContactNamePrefix),
       wa_user_id: identity.waUserId,
       wa_parent_user_id: identity.waParentUserId,
       wa_username: identity.waUsername,
