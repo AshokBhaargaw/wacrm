@@ -35,6 +35,7 @@ export interface ProcessDueTasksResult {
   pushSent: number;
   pushFailed: number;
   pushExpired: number;
+  migrationPending?: boolean;
 }
 
 export function buildTaskDueCopy(task: {
@@ -95,6 +96,20 @@ export async function processDueTaskNotifications(
     .limit(limit);
 
   if (error) {
+    if (
+      error.code === "42703" ||
+      error.code === "PGRST204" ||
+      /due_notified_at/i.test(error.message ?? "")
+    ) {
+      return {
+        processed: 0,
+        notified: 0,
+        pushSent: 0,
+        pushFailed: 0,
+        pushExpired: 0,
+        migrationPending: true,
+      };
+    }
     throw new Error(error.message);
   }
 

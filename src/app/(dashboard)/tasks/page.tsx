@@ -15,13 +15,17 @@ import {
 import { ensureWebPushSubscribed } from "@/lib/notifications/push-client";
 import {
   computeQuickDueDate,
+  computeSnoozeDate,
   computeTaskCounts,
   fromLocalDateTimeInputs,
+  getTaskBucket,
   sortTasksForTab,
   toLocalDateTimeInputs,
   type QuickDuePreset,
+  type TaskTabFilter,
 } from "@/lib/tasks/time";
-import type { Task } from "@/types";
+import { TASK_TYPES } from "@/lib/tasks/validation";
+import type { Task, TaskType } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -35,11 +39,10 @@ import {
 } from "@/components/ui/dialog";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { TaskRow } from "@/components/tasks/task-row";
-import { Bell, BellRing, CheckSquare, Loader2, Plus } from "lucide-react";
+import { Bell, BellRing, CheckSquare, Loader2, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-
-type SimpleTab = "todo" | "done";
+import { cn } from "@/lib/utils";
 
 const QUICK_PRESETS: readonly QuickDuePreset[] = [
   "30m",
@@ -78,16 +81,19 @@ export default function TasksPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const [activeTab, setActiveTab] = useState<SimpleTab>("todo");
+  const [activeTab, setActiveTab] = useState<TaskTabFilter>("all_open");
+  const [search, setSearch] = useState("");
 
   // Inline quick-add form state
   const [title, setTitle] = useState("");
+  const [taskType, setTaskType] = useState<TaskType>("follow_up");
   const [dueDate, setDueDate] = useState(
     () => toLocalDateTimeInputs(computeQuickDueDate("1h")).date,
   );
   const [dueTime, setDueTime] = useState(
     () => toLocalDateTimeInputs(computeQuickDueDate("1h")).time,
   );
+  const [selectedPreset, setSelectedPreset] = useState<QuickDuePreset | null>("1h");
   const [creating, setCreating] = useState(false);
 
   // Edit & delete dialogs
@@ -125,7 +131,7 @@ export default function TasksPage() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(new Date());
-    }, 30_000);
+    }, 10_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -159,7 +165,7 @@ export default function TasksPage() {
     setHighlightedTaskId(taskId);
     const match = tasks.find((item) => item.id === taskId);
     if (match) {
-      setActiveTab(match.status === "completed" ? "done" : "todo");
+      setActiveTab(match.status === "completed" ? "completed" : "all_open");
       window.requestAnimationFrame(() => {
         document
           .getElementById(`task-${taskId}`)
@@ -193,16 +199,24 @@ export default function TasksPage() {
   const counts = useMemo(() => computeTaskCounts(tasks, now), [tasks, now]);
 
   const visibleTasks = useMemo(() => {
-    const filtered = tasks.filter((task) =>
-      activeTab === "done"
-        ? task.status === "completed"
-        : task.status !== "completed",
-    );
-    return sortTasksForTab(
-      filtered,
-      activeTab === "done" ? "completed" : "all_open",
-    );
-  }, [tasks, activeTab]);
+    const q = search.trim().toLowerCase();
+    const filtered = tasks.filter((task) => {
+      const bucket = getTaskBucket(task, now);
+      if (activeTab === "all_open") {
+        if (bucket === "completed") return false;
+      } else if (bucket !== activeTab) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        task.title.toLowerCase().includes(q) ||
+        (task.description?.toLowerCase().includes(q) ?? false) ||
+        (task.contact?.name?.toLowerCase().includes(q) ?? false) ||
+        (task.contact?.phone?.toLowerCase().includes(q) ?? false)
+      );
+    });
+    return sortTasksForTab(filtered, activeTab);
+  }, [tasks, activeTab, now, search]);
 
   const setTaskBusy = useCallback((id: string, busy: boolean) => {
     setBusyTaskIds((prev) => {
@@ -227,6 +241,7 @@ export default function TasksPage() {
     const local = toLocalDateTimeInputs(computeQuickDueDate(preset));
     setDueDate(local.date);
     setDueTime(local.time);
+    setSelectedPreset(preset);
   }
 
   async function handleQuickAdd(e: React.FormEvent) {
@@ -250,6 +265,7 @@ export default function TasksPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: trimmed,
+          task_type: taskType,
           due_at: dueAtIso,
         }),
       });
@@ -268,7 +284,8 @@ export default function TasksPage() {
       const nextDefault = toLocalDateTimeInputs(computeQuickDueDate("1h"));
       setDueDate(nextDefault.date);
       setDueTime(nextDefault.time);
-      setActiveTab("todo");
+      setSelectedPreset("1h");
+      setActiveTab("all_open");
       toast.success(t("form.created"));
     } catch {
       toast.error(t("form.saveFailed"));
@@ -301,6 +318,35 @@ export default function TasksPage() {
             ? t("actions.completedToast")
             : t("actions.reopenedToast"),
         );
+      } catch {
+        toast.error(t("actions.updateFailed"));
+      } finally {
+        setTaskBusy(task.id, false);
+      }
+    },
+    [handleSaved, setTaskBusy, t],
+  );
+
+  const handleSnooze1h = useCallback(
+    async (task: Task) => {
+      const nextDue = computeSnoozeDate("1h").toISOString();
+      setTaskBusy(task.id, true);
+      try {
+        const res = await fetch(`/api/tasks/${task.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ due_at: nextDue }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          task?: Task;
+          error?: string;
+        } | null;
+        if (!res.ok || !json?.task) {
+          toast.error(json?.error ?? t("actions.updateFailed"));
+          return;
+        }
+        handleSaved(json.task);
+        toast.success(t("actions.rescheduledToast"));
       } catch {
         toast.error(t("actions.updateFailed"));
       } finally {
@@ -387,11 +433,11 @@ export default function TasksPage() {
         </div>
       )}
 
-      {/* Inline quick-add form */}
+      {/* Quick-add form */}
       {canEdit && (
         <form
           onSubmit={handleQuickAdd}
-          className="space-y-3 rounded-xl border border-border bg-card p-4"
+          className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs"
         >
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
@@ -401,11 +447,14 @@ export default function TasksPage() {
               maxLength={200}
               className="flex-1"
             />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="date"
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
+                onChange={(e) => {
+                  setDueDate(e.target.value);
+                  setSelectedPreset(null);
+                }}
                 aria-label={t("form.dateLabel")}
                 className="w-auto"
                 required
@@ -413,12 +462,15 @@ export default function TasksPage() {
               <Input
                 type="time"
                 value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
+                onChange={(e) => {
+                  setDueTime(e.target.value);
+                  setSelectedPreset(null);
+                }}
                 aria-label={t("form.timeLabel")}
                 className="w-auto"
                 required
               />
-              <Button type="submit" disabled={creating}>
+              <Button type="submit" disabled={creating} className="shrink-0">
                 {creating ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
@@ -429,37 +481,98 @@ export default function TasksPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {QUICK_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => applyQuickPreset(preset)}
-                className="rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                {t(`form.quickDue.${preset}`)}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TASK_TYPES.map((typeOption) => (
+                <button
+                  key={typeOption}
+                  type="button"
+                  onClick={() => setTaskType(typeOption)}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
+                    taskType === typeOption
+                      ? "border-primary/40 bg-primary/15 text-primary"
+                      : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {t(`types.${typeOption}`)}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => applyQuickPreset(preset)}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
+                    selectedPreset === preset
+                      ? "border-primary/40 bg-primary/15 text-primary"
+                      : "border-border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {t(`form.quickDue.${preset}`)}
+                </button>
+              ))}
+            </div>
           </div>
         </form>
       )}
 
-      {/* Simple To Do / Done tabs */}
-      <Tabs
-        value={activeTab}
-        onValueChange={(val) => {
-          if (val === "todo" || val === "done") setActiveTab(val);
-        }}
-      >
-        <TabsList>
-          <TabsTrigger value="todo">
-            {t("simpleTabs.todo", { count: counts.allOpen })}
-          </TabsTrigger>
-          <TabsTrigger value="done">
-            {t("simpleTabs.done", { count: counts.completed })}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {/* Tabs + search */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => {
+            if (
+              val === "all_open" ||
+              val === "overdue" ||
+              val === "today" ||
+              val === "upcoming" ||
+              val === "completed"
+            ) {
+              setActiveTab(val);
+            }
+          }}
+        >
+          <TabsList className="flex-wrap">
+            <TabsTrigger value="all_open">
+              {t("tabs.allOpen", { count: counts.allOpen })}
+            </TabsTrigger>
+            <TabsTrigger
+              value="overdue"
+              className={
+                counts.overdue > 0 ? "text-destructive data-[active]:text-destructive" : ""
+              }
+            >
+              {t("tabs.overdue", { count: counts.overdue })}
+            </TabsTrigger>
+            <TabsTrigger value="today">
+              {t("tabs.today", { count: counts.today })}
+            </TabsTrigger>
+            <TabsTrigger value="upcoming">
+              {t("tabs.upcoming", { count: counts.upcoming })}
+            </TabsTrigger>
+            <TabsTrigger value="completed">
+              {t("tabs.completed", { count: counts.completed })}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {tasks.length > 0 && (
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("filters.searchPlaceholder")}
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+        )}
+      </div>
 
       {/* Task list */}
       {loading ? (
@@ -477,16 +590,22 @@ export default function TasksPage() {
         <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-12 text-center">
           <CheckSquare className="h-6 w-6 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">
-            {activeTab === "done" ? t("empty.noDone") : t("empty.noTasks")}
+            {search.trim()
+              ? t("empty.noMatches")
+              : activeTab === "completed"
+                ? t("empty.noDone")
+                : t("empty.noTasks")}
           </p>
           <p className="text-xs text-muted-foreground">
-            {activeTab === "done"
-              ? t("empty.noDoneHint")
-              : t("empty.noTasksHint")}
+            {search.trim()
+              ? t("empty.noMatchesHint")
+              : activeTab === "completed"
+                ? t("empty.noDoneHint")
+                : t("empty.noTasksHint")}
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {visibleTasks.map((task) => (
             <TaskRow
               key={task.id}
@@ -496,6 +615,7 @@ export default function TasksPage() {
               busy={busyTaskIds.has(task.id)}
               highlighted={highlightedTaskId === task.id}
               onToggleComplete={handleToggleComplete}
+              onSnooze1h={handleSnooze1h}
               onEdit={setEditingTask}
               onDelete={setDeleteTarget}
             />

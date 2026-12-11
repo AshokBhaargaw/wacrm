@@ -3181,7 +3181,9 @@
       "enableButton": "푸시 알림 켜기",
       "enabledToast": "마감 작업 푸시 알림이 활성화되었습니다",
       "tabOnlyToast": "앱이 열려 있는 동안 데스크톱 알림이 활성화됩니다",
-      "deniedToast": "브라우저가 알림을 차단했습니다"
+      "deniedToast": "브라우저가 알림을 차단했습니다",
+      "scheduledHint": "마감 날짜 및 시간에 알림 예약됨",
+      "notifiedHint": "마감 알림이 이미 전송됨"
     }
   },
   "PwaInstall": {

@@ -84,21 +84,19 @@ export function useBrowserNotifications(): void {
     let cancelled = false;
 
     const loadNextDueTask = async () => {
-      const { data, error } = await supabase
-        .from("tasks")
-        .select("due_at")
-        .eq("account_id", accountId)
-        .eq("status", "pending")
-        .is("due_notified_at", null)
-        .or(
-          `assigned_to.eq.${user.id},and(assigned_to.is.null,created_by.eq.${user.id})`,
-        )
-        .order("due_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (cancelled || error) return;
-      setNextTaskDueAt((data?.due_at as string | undefined) ?? null);
+      try {
+        const res = await fetch("/api/tasks/notifications/next", {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const json = (await res.json().catch(() => null)) as {
+          nextDueAt?: string | null;
+        } | null;
+        if (cancelled) return;
+        setNextTaskDueAt(json?.nextDueAt ?? null);
+      } catch {
+        // Ignore transient network errors
+      }
     };
 
     void loadNextDueTask();

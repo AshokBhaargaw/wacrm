@@ -7,7 +7,8 @@ import {
   toLocalDateTimeInputs,
   type QuickDuePreset,
 } from "@/lib/tasks/time";
-import type { Task } from "@/types";
+import { TASK_PRIORITIES, TASK_TYPES } from "@/lib/tasks/validation";
+import type { Task, TaskPriority, TaskType } from "@/types";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 
 interface TaskFormDialogProps {
   open: boolean;
@@ -44,27 +46,34 @@ export function TaskFormDialog({
   task,
   onSaved,
 }: TaskFormDialogProps) {
-  const t = useTranslations("Tasks.form");
+  const t = useTranslations("Tasks");
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [taskType, setTaskType] = useState<TaskType>("follow_up");
+  const [priority, setPriority] = useState<TaskPriority>("medium");
   const [dueDate, setDueDate] = useState("");
   const [dueTime, setDueTime] = useState("");
+  const [activePreset, setActivePreset] = useState<QuickDuePreset | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open || !task) return;
     setTitle(task.title);
     setDescription(task.description ?? "");
+    setTaskType(task.task_type);
+    setPriority(task.priority);
     const local = toLocalDateTimeInputs(task.due_at);
     setDueDate(local.date);
     setDueTime(local.time);
+    setActivePreset(null);
   }, [open, task]);
 
   function applyQuickPreset(preset: QuickDuePreset) {
     const local = toLocalDateTimeInputs(computeQuickDueDate(preset));
     setDueDate(local.date);
     setDueTime(local.time);
+    setActivePreset(preset);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -73,13 +82,13 @@ export function TaskFormDialog({
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      toast.error(t("titleRequired"));
+      toast.error(t("form.titleRequired"));
       return;
     }
 
     const dueAtIso = fromLocalDateTimeInputs(dueDate, dueTime);
     if (!dueAtIso) {
-      toast.error(t("dueAtRequired"));
+      toast.error(t("form.dueAtRequired"));
       return;
     }
 
@@ -91,6 +100,8 @@ export function TaskFormDialog({
         body: JSON.stringify({
           title: trimmedTitle,
           description: description.trim() || null,
+          task_type: taskType,
+          priority,
           due_at: dueAtIso,
         }),
       });
@@ -101,15 +112,15 @@ export function TaskFormDialog({
       } | null;
 
       if (!res.ok || !json?.task) {
-        toast.error(json?.error ?? t("saveFailed"));
+        toast.error(json?.error ?? t("form.saveFailed"));
         return;
       }
 
-      toast.success(t("updated"));
+      toast.success(t("form.updated"));
       onSaved(json.task);
       onOpenChange(false);
     } catch {
-      toast.error(t("saveFailed"));
+      toast.error(t("form.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -119,12 +130,12 @@ export function TaskFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("editTitle")}</DialogTitle>
+          <DialogTitle>{t("form.editTitle")}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="edit-task-title">{t("titleLabel")}</Label>
+            <Label htmlFor="edit-task-title">{t("form.titleLabel")}</Label>
             <Input
               id="edit-task-title"
               value={title}
@@ -134,17 +145,64 @@ export function TaskFormDialog({
             />
           </div>
 
+          <div className="space-y-1.5">
+            <Label>{t("form.typeLabel")}</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {TASK_TYPES.map((typeOption) => (
+                <button
+                  key={typeOption}
+                  type="button"
+                  onClick={() => setTaskType(typeOption)}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                    taskType === typeOption
+                      ? "border-primary/50 bg-primary/15 text-primary"
+                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {t(`types.${typeOption}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>{t("form.priorityLabel")}</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {TASK_PRIORITIES.map((priorityOption) => (
+                <button
+                  key={priorityOption}
+                  type="button"
+                  onClick={() => setPriority(priorityOption)}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                    priority === priorityOption
+                      ? "border-primary/50 bg-primary/15 text-primary"
+                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {t(`priorities.${priorityOption}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-2">
-            <Label>{t("dueLabel")}</Label>
+            <Label>{t("form.dueLabel")}</Label>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_PRESETS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => applyQuickPreset(preset)}
-                  className="rounded-md border border-border bg-muted/50 px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className={cn(
+                    "rounded-md border px-2 py-1 text-xs font-medium transition-colors",
+                    activePreset === preset
+                      ? "border-primary/50 bg-primary/15 text-primary"
+                      : "border-border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
-                  {t(`quickDue.${preset}`)}
+                  {t(`form.quickDue.${preset}`)}
                 </button>
               ))}
             </div>
@@ -152,15 +210,21 @@ export function TaskFormDialog({
               <Input
                 type="date"
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                aria-label={t("dateLabel")}
+                onChange={(e) => {
+                  setDueDate(e.target.value);
+                  setActivePreset(null);
+                }}
+                aria-label={t("form.dateLabel")}
                 required
               />
               <Input
                 type="time"
                 value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
-                aria-label={t("timeLabel")}
+                onChange={(e) => {
+                  setDueTime(e.target.value);
+                  setActivePreset(null);
+                }}
+                aria-label={t("form.timeLabel")}
                 required
               />
             </div>
@@ -168,13 +232,13 @@ export function TaskFormDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="edit-task-description">
-              {t("descriptionLabel")}
+              {t("form.descriptionLabel")}
             </Label>
             <Textarea
               id="edit-task-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={t("descriptionPlaceholder")}
+              placeholder={t("form.descriptionPlaceholder")}
               rows={2}
               maxLength={2000}
             />
@@ -187,11 +251,11 @@ export function TaskFormDialog({
               onClick={() => onOpenChange(false)}
               disabled={saving}
             >
-              {t("cancel")}
+              {t("form.cancel")}
             </Button>
             <Button type="submit" disabled={saving}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("saveChanges")}
+              {t("form.saveChanges")}
             </Button>
           </DialogFooter>
         </form>

@@ -323,4 +323,37 @@ describe("processDueTaskNotifications", () => {
     // Expired subscription was pruned, valid subscription remains.
     expect(state.push_subscriptions.map((s) => s.id)).toEqual(["sub-ok"]);
   });
+
+  it("returns migrationPending cleanly when due_notified_at column is missing", async () => {
+    const fakeMissingColumnDb = {
+      from() {
+        const builder: Record<string, unknown> = {
+          select: () => builder,
+          eq: () => builder,
+          is: () => builder,
+          lte: () => builder,
+          order: () => builder,
+          limit: () =>
+            Promise.resolve({
+              data: null,
+              error: {
+                code: "42703",
+                message: "column tasks.due_notified_at does not exist",
+              },
+            }),
+        };
+        return builder;
+      },
+    } as unknown as SupabaseClient;
+
+    const result = await processDueTaskNotifications(fakeMissingColumnDb);
+    expect(result).toEqual({
+      processed: 0,
+      notified: 0,
+      pushSent: 0,
+      pushFailed: 0,
+      pushExpired: 0,
+      migrationPending: true,
+    });
+  });
 });

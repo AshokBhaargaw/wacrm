@@ -3181,7 +3181,9 @@
       "enableButton": "Enable push notifications",
       "enabledToast": "Push notifications enabled for due tasks",
       "tabOnlyToast": "Desktop alerts enabled while the app is open",
-      "deniedToast": "Browser blocked notifications"
+      "deniedToast": "Browser blocked notifications",
+      "scheduledHint": "Reminder scheduled for due date & time",
+      "notifiedHint": "Due reminder already sent"
     }
   },
   "PwaInstall": {

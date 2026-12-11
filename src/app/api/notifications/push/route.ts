@@ -11,6 +11,19 @@ import {
 
 const MAX_KEY_LEN = 512;
 
+function isMissingPushTableError(err: {
+  code?: string;
+  message?: string;
+} | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === "42P01" ||
+    err.code === "PGRST205" ||
+    (/push_subscriptions/i.test(err.message ?? "") &&
+      /does not exist|could not find|schema cache/i.test(err.message ?? ""))
+  );
+}
+
 async function resolvePublicKey(): Promise<string | null> {
   const envKey = getVapidPublicKey();
   if (envKey && isWebPushConfigured()) return envKey;
@@ -51,6 +64,14 @@ export async function GET(request: Request) {
 
     const { data, error } = await query;
     if (error) {
+      if (isMissingPushTableError(error)) {
+        return NextResponse.json({
+          configured: false,
+          publicKey: null,
+          subscribed: false,
+          migrationPending: true,
+        });
+      }
       console.error("[push GET] query failed:", error.message);
       return NextResponse.json(
         { error: "Failed to check push subscription" },
@@ -131,6 +152,12 @@ export async function POST(request: Request) {
     );
 
     if (error) {
+      if (isMissingPushTableError(error)) {
+        return NextResponse.json(
+          { error: "Push notifications table is not migrated yet" },
+          { status: 503 },
+        );
+      }
       console.error("[push POST] upsert failed:", error.message);
       return NextResponse.json(
         { error: "Failed to save push subscription" },
@@ -166,6 +193,9 @@ export async function DELETE(request: Request) {
 
     const { error } = await query;
     if (error) {
+      if (isMissingPushTableError(error)) {
+        return NextResponse.json({ ok: true });
+      }
       console.error("[push DELETE] delete failed:", error.message);
       return NextResponse.json(
         { error: "Failed to remove push subscription" },

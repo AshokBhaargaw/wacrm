@@ -3181,7 +3181,9 @@
       "enableButton": "Ativar notificações push",
       "enabledToast": "Notificações push ativadas para tarefas",
       "tabOnlyToast": "Alertas na área de trabalho ativados com o app aberto",
-      "deniedToast": "Seu navegador bloqueou as notificações"
+      "deniedToast": "Seu navegador bloqueou as notificações",
+      "scheduledHint": "Lembrete agendado para a data e hora de vencimento",
+      "notifiedHint": "Lembrete de vencimento já enviado"
     }
   },
   "PwaInstall": {

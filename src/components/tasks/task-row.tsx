@@ -1,13 +1,35 @@
 "use client";
 
-import { format, formatDistanceToNow } from "date-fns";
+import { format, formatDistance } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { getTaskBucket } from "@/lib/tasks/time";
-import type { Task } from "@/types";
+import type { Task, TaskType } from "@/types";
 import { Button } from "@/components/ui/button";
-import { Check, Clock, Pencil, Trash2 } from "lucide-react";
+import {
+  AlarmClockPlus,
+  Bell,
+  BellRing,
+  Calendar,
+  Check,
+  CheckSquare,
+  Clock,
+  MessageSquare,
+  Pencil,
+  Phone,
+  Repeat,
+  Trash2,
+  User,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+
+const TASK_TYPE_ICON: Record<TaskType, typeof Clock> = {
+  follow_up: Repeat,
+  message: MessageSquare,
+  call: Phone,
+  meeting: Calendar,
+  other: CheckSquare,
+};
 
 interface TaskRowProps {
   task: Task;
@@ -16,6 +38,7 @@ interface TaskRowProps {
   busy?: boolean;
   highlighted?: boolean;
   onToggleComplete: (task: Task) => void;
+  onSnooze1h?: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
@@ -27,6 +50,7 @@ export function TaskRow({
   busy = false,
   highlighted = false,
   onToggleComplete,
+  onSnooze1h,
   onEdit,
   onDelete,
 }: TaskRowProps) {
@@ -45,21 +69,41 @@ export function TaskRow({
     ? format(dueDate, "PPp", { locale: dateLocale })
     : task.due_at;
   const relativeLabel = dueValid
-    ? formatDistanceToNow(dueDate, { addSuffix: true, locale: dateLocale })
+    ? formatDistance(dueDate, now, { addSuffix: true, locale: dateLocale })
     : "";
+
+  const TypeIcon = TASK_TYPE_ICON[task.task_type] ?? CheckSquare;
+  const contactLabel =
+    task.contact?.name?.trim() || task.contact?.phone?.trim() || null;
+
+  const statusBadgeClass = isCompleted
+    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+    : isOverdue
+      ? "border-destructive/35 bg-destructive/10 text-destructive"
+      : isToday
+        ? "border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+        : "border-border bg-muted/60 text-muted-foreground";
+
+  const statusLabel = isCompleted
+    ? t("summary.completed")
+    : isOverdue
+      ? t("summary.overdue")
+      : isToday
+        ? t("summary.today")
+        : t("summary.upcoming");
 
   return (
     <div
       id={`task-${task.id}`}
       className={cn(
-        "flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors",
+        "group flex items-start gap-3.5 rounded-xl border bg-card p-3.5 sm:px-4 transition-all hover:border-border/80",
         isOverdue
-          ? "border-destructive/40 bg-destructive/[0.03]"
+          ? "border-destructive/35 bg-destructive/[0.03]"
           : isToday
-            ? "border-amber-500/30"
+            ? "border-amber-500/30 bg-amber-500/[0.02]"
             : "border-border",
         highlighted && "ring-2 ring-primary/60",
-        isCompleted && "opacity-70",
+        isCompleted && "opacity-75",
       )}
     >
       <button
@@ -77,60 +121,122 @@ export function TaskRow({
               : t("actions.markComplete")
         }
         className={cn(
-          "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           isCompleted
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-muted-foreground/40 bg-background hover:border-primary",
+            ? "border-emerald-500 bg-emerald-500 text-white"
+            : isOverdue
+              ? "border-destructive/60 bg-background hover:border-destructive"
+              : "border-muted-foreground/40 bg-background hover:border-primary",
           (!canEdit || busy) && "cursor-not-allowed opacity-50",
         )}
       >
-        {isCompleted && <Check className="h-3.5 w-3.5" />}
+        {isCompleted && <Check className="h-3 w-3 stroke-[3]" />}
       </button>
 
       <div className="min-w-0 flex-1">
-        <p
-          className={cn(
-            "text-sm font-medium text-foreground",
-            isCompleted && "line-through text-muted-foreground",
+        <div className="flex flex-wrap items-center gap-2">
+          <p
+            className={cn(
+              "text-sm font-medium leading-snug text-foreground",
+              isCompleted && "line-through text-muted-foreground",
+            )}
+          >
+            {task.title}
+          </p>
+
+          <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <TypeIcon className="h-3 w-3" />
+            {t(`types.${task.task_type}`)}
+          </span>
+
+          {task.priority === "high" && !isCompleted && (
+            <span className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-medium text-rose-500 dark:text-rose-400">
+              {t("priorities.high")}
+            </span>
           )}
-        >
-          {task.title}
-        </p>
+        </div>
 
         {task.description && (
-          <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
             {task.description}
           </p>
         )}
 
-        <p
-          className={cn(
-            "mt-1 inline-flex items-center gap-1 text-xs",
-            isOverdue
-              ? "font-medium text-destructive"
-              : isToday
-                ? "font-medium text-amber-600 dark:text-amber-400"
-                : "text-muted-foreground",
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+              statusBadgeClass,
+            )}
+          >
+            {statusLabel}
+          </span>
+
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5",
+              isOverdue
+                ? "font-medium text-destructive"
+                : isToday
+                  ? "font-medium text-amber-600 dark:text-amber-400"
+                  : "text-muted-foreground",
+            )}
+          >
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {isCompleted && task.completed_at
+                ? t("time.completedAt", {
+                    exact: format(new Date(task.completed_at), "PPp", {
+                      locale: dateLocale,
+                    }),
+                  })
+                : `${exactTimeLabel}${relativeLabel ? ` · ${relativeLabel}` : ""}`}
+            </span>
+          </span>
+
+          {!isCompleted && (
+            <span
+              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+              title={
+                task.due_notified_at
+                  ? t("push.notifiedHint")
+                  : t("push.scheduledHint")
+              }
+            >
+              {task.due_notified_at ? (
+                <BellRing className="h-3 w-3 text-primary" />
+              ) : (
+                <Bell className="h-3 w-3" />
+              )}
+            </span>
           )}
-        >
-          <Clock className="h-3 w-3" />
-          {isOverdue
-            ? t("time.overdue", { relative: relativeLabel, exact: exactTimeLabel })
-            : isCompleted && task.completed_at
-              ? t("time.completedAt", {
-                  exact: format(new Date(task.completed_at), "PPp", {
-                    locale: dateLocale,
-                  }),
-                })
-              : t("time.dueAt", {
-                  relative: relativeLabel,
-                  exact: exactTimeLabel,
-                })}
-        </p>
+
+          {contactLabel && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/30 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <User className="h-3 w-3 shrink-0" />
+              <span className="max-w-[180px] truncate">{contactLabel}</span>
+            </span>
+          )}
+        </div>
       </div>
 
       {canEdit && (
         <div className="flex shrink-0 items-center gap-1">
+          {!isCompleted && onSnooze1h && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={busy}
+              onClick={() => onSnooze1h(task)}
+              title={t("snooze.1h")}
+              aria-label={t("snooze.1h")}
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-2"
+            >
+              <AlarmClockPlus className="h-4 w-4" />
+            </Button>
+          )}
+
           <Button
             type="button"
             variant="ghost"
@@ -139,6 +245,7 @@ export function TaskRow({
             onClick={() => onEdit(task)}
             title={t("actions.edit")}
             aria-label={t("actions.edit")}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-2"
           >
             <Pencil className="h-4 w-4" />
           </Button>
@@ -151,7 +258,7 @@ export function TaskRow({
             onClick={() => onDelete(task)}
             title={t("actions.delete")}
             aria-label={t("actions.delete")}
-            className="text-muted-foreground hover:text-destructive"
+            className="text-muted-foreground hover:text-destructive focus-visible:ring-2"
           >
             <Trash2 className="h-4 w-4" />
           </Button>

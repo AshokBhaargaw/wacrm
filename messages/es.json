@@ -3181,7 +3181,9 @@
       "enableButton": "Activar notificaciones push",
       "enabledToast": "Notificaciones push activadas para tareas",
       "tabOnlyToast": "Alertas de escritorio activadas mientras la app esté abierta",
-      "deniedToast": "Tu navegador bloqueó las notificaciones"
+      "deniedToast": "Tu navegador bloqueó las notificaciones",
+      "scheduledHint": "Recordatorio programado para la fecha y hora de vencimiento",
+      "notifiedHint": "Recordatorio de vencimiento ya enviado"
     }
   },
   "PwaInstall": {
