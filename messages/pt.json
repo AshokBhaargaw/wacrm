@@ -3191,5 +3191,15 @@
     "description": "Adicione à sua tela inicial para acesso rápido",
     "install": "Instalar",
     "dismiss": "Fechar aviso de instalação"
+  },
+  "PushPrompt": {
+    "title": "Ativar notificações push",
+    "description": "Receba alertas para novas mensagens de clientes e quando suas tarefas vencerem.",
+    "enable": "Ativar",
+    "notNow": "Agora não",
+    "dismiss": "Fechar aviso de notificações",
+    "enabledPushToast": "Notificações push ativadas",
+    "enabledTabToast": "Notificações na área de trabalho ativadas com o app aberto",
+    "deniedToast": "Seu navegador bloqueou as notificações. Você pode permiti-las nas configurações do site."
   }
 }

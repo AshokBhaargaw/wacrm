@@ -3191,5 +3191,15 @@
     "description": "Add to your home screen for quick access",
     "install": "Install",
     "dismiss": "Dismiss install prompt"
+  },
+  "PushPrompt": {
+    "title": "Turn on push notifications",
+    "description": "Get alerted for new customer messages and when your tasks are due.",
+    "enable": "Turn on",
+    "notNow": "Not now",
+    "dismiss": "Dismiss notification prompt",
+    "enabledPushToast": "Push notifications enabled",
+    "enabledTabToast": "Desktop notifications enabled while the app is open",
+    "deniedToast": "Browser blocked notifications. You can allow them in site settings."
   }
 }

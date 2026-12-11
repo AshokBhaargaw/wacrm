@@ -3191,5 +3191,15 @@
     "description": "빠른 액세스를 위해 홈 화면에 추가하세요",
     "install": "설치",
     "dismiss": "설치 안내 닫기"
+  },
+  "PushPrompt": {
+    "title": "푸시 알림 켜기",
+    "description": "새 고객 메시지와 작업 마감 시간에 알림을 받으세요.",
+    "enable": "켜기",
+    "notNow": "나중에",
+    "dismiss": "알림 안내 닫기",
+    "enabledPushToast": "푸시 알림이 활성화되었습니다",
+    "enabledTabToast": "앱이 열려 있는 동안 데스크톱 알림이 활성화됩니다",
+    "deniedToast": "브라우저가 알림을 차단했습니다. 사이트 설정에서 허용할 수 있습니다."
   }
 }
