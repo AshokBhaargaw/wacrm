@@ -3,11 +3,7 @@ import {
   pickContactDisplayName,
   truncateBody,
 } from "@/lib/notifications/browser-notify";
-import {
-  getOrCreateVapidKeys,
-  sendWebPushNotification,
-  type WebPushPayload,
-} from "@/lib/notifications/web-push";
+import { sendPushToUsers } from "@/lib/notifications/web-push";
 
 interface DueTaskRow {
   id: string;
@@ -31,13 +27,6 @@ interface DueTaskRow {
         phone?: string | null;
       }>
     | null;
-}
-
-interface PushSubRow {
-  id: string;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
 }
 
 export interface ProcessDueTasksResult {
@@ -71,90 +60,6 @@ export function buildTaskDueCopy(task: {
 
 export function taskHref(taskId: string): string {
   return `/tasks?task=${encodeURIComponent(taskId)}`;
-}
-
-/**
- * Send a Web Push payload to all registered devices for `userId` in `accountId`.
- * Automatically prunes expired (404 / 410) subscriptions.
- */
-export async function sendPushToUser(
-  adminDb: SupabaseClient,
-  opts: {
-    userId: string;
-    accountId: string;
-    payload: WebPushPayload;
-    fetchImpl?: typeof fetch;
-  },
-): Promise<{ sent: number; failed: number; expired: number }> {
-  const { data: subs, error } = await adminDb
-    .from("push_subscriptions")
-    .select("id, endpoint, p256dh, auth")
-    .eq("user_id", opts.userId)
-    .eq("account_id", opts.accountId);
-
-  if (error) {
-    console.error("[task-push] failed to load subscriptions:", error.message);
-    return { sent: 0, failed: 0, expired: 0 };
-  }
-
-  const rows = (subs ?? []) as PushSubRow[];
-  if (rows.length === 0) {
-    return { sent: 0, failed: 0, expired: 0 };
-  }
-
-  let vapid;
-  try {
-    vapid = await getOrCreateVapidKeys(adminDb);
-  } catch (err) {
-    console.error(
-      "[task-push] failed to resolve VAPID keys:",
-      err instanceof Error ? err.message : err,
-    );
-    return { sent: 0, failed: rows.length, expired: 0 };
-  }
-
-  const expiredIds: string[] = [];
-  let sent = 0;
-  let failed = 0;
-
-  const results = await Promise.allSettled(
-    rows.map(async (sub) => {
-      const res = await sendWebPushNotification(
-        {
-          endpoint: sub.endpoint,
-          keys: { p256dh: sub.p256dh, auth: sub.auth },
-        },
-        opts.payload,
-        vapid,
-        opts.fetchImpl,
-      );
-      return { id: sub.id, res };
-    }),
-  );
-
-  for (const outcome of results) {
-    if (outcome.status === "rejected") {
-      failed += 1;
-      continue;
-    }
-    const { id, res } = outcome.value;
-    if (res.ok) {
-      sent += 1;
-    } else if (res.expired) {
-      expiredIds.push(id);
-    } else {
-      failed += 1;
-      console.warn(
-        `[task-push] delivery failed (${res.status}): ${res.error}`,
-      );
-    }
-  }
-
-  if (expiredIds.length > 0) {
-    await adminDb.from("push_subscriptions").delete().in("id", expiredIds);
-  }
-
-  return { sent, failed, expired: expiredIds.length };
 }
 
 /**
@@ -269,13 +174,15 @@ export async function processDueTaskNotifications(
       notified += 1;
     }
 
-    const pushResult = await sendPushToUser(adminDb, {
-      userId: recipientUserId,
+    const pushResult = await sendPushToUsers({
+      supabaseAdmin: adminDb,
       accountId: rawTask.account_id,
+      userIds: [recipientUserId],
       payload: {
         title,
         body,
-        icon: "/icon",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
         tag: `task-due:${rawTask.id}`,
         url: taskHref(rawTask.id),
         taskId: rawTask.id,
@@ -285,7 +192,7 @@ export async function processDueTaskNotifications(
 
     pushSent += pushResult.sent;
     pushFailed += pushResult.failed;
-    pushExpired += pushResult.expired;
+    pushExpired += pushResult.removed;
   }
 
   return { processed, notified, pushSent, pushFailed, pushExpired };

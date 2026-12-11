@@ -43,7 +43,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "more": "Más"
   },
   "Header": {
     "dashboard": "Panel",
@@ -404,6 +405,7 @@
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
       "sessionExpiredPlaceholder": "Sesión expirada - usa una plantilla",
       "typeMessagePlaceholder": "Escribe un mensaje... (Shift+Enter para nueva línea)",
+      "typeMessagePlaceholderMobile": "Escribe un mensaje...",
       "readOnlyTitle": "Solo lectura: tu rol no puede enviar mensajes",
       "recording": "Grabando… {current} / {max}",
       "cancel": "Cancelar",
@@ -2118,7 +2120,8 @@
       "title": "Notificaciones del navegador",
       "description": "Recibe alertas push y de escritorio para nuevos mensajes de clientes y recordatorios de tareas vencidas. Se guarda en este dispositivo.",
       "toggleLabel": "Activar notificaciones push y de escritorio",
-      "toggleDesc": "Envía alertas Web Push en segundo plano cuando es compatible y alertas de escritorio con la pestaña abierta.",
+      "toggleDesc": "Solo funciona mientras la app esté abierta en una pestaña del navegador.",
+      "toggleDescPush": "Funciona en segundo plano, incluso con la app cerrada.",
       "statusGranted": "Permitido por tu navegador (activo con una pestaña abierta).",
       "statusPushActive": "Permitido por tu navegador — Web Push en segundo plano está activo en este dispositivo.",
       "statusDefault": "Al activarlo, tu navegador pedirá permiso.",
@@ -2130,6 +2133,9 @@
       "testTitle": "Notificación de prueba",
       "testBody": "Las notificaciones funcionan. Los recordatorios de tareas y nuevos mensajes de clientes aparecerán así.",
       "permissionDeniedToast": "Tu navegador bloqueó las notificaciones",
+      "pushActive": "Notificaciones push en segundo plano activas",
+      "pushSubscribeError": "No se pudieron activar las notificaciones push",
+      "pushTestSent": "Notificación push de prueba enviada",
       "labels": {
         "fallbackTitle": "Nuevo mensaje",
         "image": "📷 Foto",
@@ -3177,5 +3183,11 @@
       "tabOnlyToast": "Alertas de escritorio activadas mientras la app esté abierta",
       "deniedToast": "Tu navegador bloqueó las notificaciones"
     }
+  },
+  "PwaInstall": {
+    "title": "Instalar waCRM",
+    "description": "Añade a tu pantalla de inicio para acceso rápido",
+    "install": "Instalar",
+    "dismiss": "Cerrar aviso de instalación"
   }
 }

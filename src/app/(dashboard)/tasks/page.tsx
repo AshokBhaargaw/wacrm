@@ -12,7 +12,7 @@ import {
   writeBrowserNotifyPref,
   type BrowserNotifyPermission,
 } from "@/lib/notifications/browser-notify";
-import { subscribeDeviceToWebPush } from "@/lib/notifications/push-client";
+import { ensureWebPushSubscribed } from "@/lib/notifications/push-client";
 import {
   computeQuickDueDate,
   computeTaskCounts,
@@ -178,7 +178,7 @@ export default function TasksPage() {
           : await Notification.requestPermission();
       writeBrowserNotifyPref(result === "granted");
       if (result === "granted") {
-        const subRes = await subscribeDeviceToWebPush();
+        const subRes = await ensureWebPushSubscribed();
         toast.success(
           subRes.subscribed ? t("push.enabledToast") : t("push.tabOnlyToast"),
         );

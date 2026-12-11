@@ -2,6 +2,14 @@ import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decrypt, encrypt } from "@/lib/whatsapp/encryption";
 
+export interface PushSubscriptionRow {
+  id: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 export interface PushSubscriptionInput {
   endpoint: string;
   keys: {
@@ -10,13 +18,20 @@ export interface PushSubscriptionInput {
   };
 }
 
-export interface WebPushPayload {
+export interface PushNotificationPayload {
   title: string;
-  body?: string;
-  icon?: string;
+  body: string;
+  url: string;
   tag?: string;
-  url?: string;
+  icon?: string;
+  badge?: string;
   taskId?: string;
+}
+
+export interface SendPushResult {
+  sent: number;
+  failed: number;
+  removed: number;
 }
 
 export interface VapidKeys {
@@ -29,7 +44,7 @@ export type SendWebPushResult =
   | { ok: true; status: number }
   | { ok: false; expired: boolean; status: number; error: string };
 
-const DEFAULT_VAPID_SUBJECT = "mailto:notifications@wacrm.app";
+const DEFAULT_VAPID_SUBJECT = "mailto:noreply@wacrm.app";
 const RECORD_SIZE = 4096;
 const VAPID_TTL_SECONDS = 12 * 3600;
 
@@ -49,6 +64,55 @@ export function base64UrlDecode(str: string): Buffer {
   const normalized = str.replace(/-/g, "+").replace(/_/g, "/");
   const padLen = (4 - (normalized.length % 4)) % 4;
   return Buffer.from(normalized + "=".repeat(padLen), "base64");
+}
+
+/**
+ * VAPID public key exposed to the browser via env vars (when configured).
+ */
+export function getVapidPublicKey(): string | null {
+  const key = (
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ??
+    process.env.VAPID_PUBLIC_KEY ??
+    ""
+  ).trim();
+  return key ? key : null;
+}
+
+function getVapidPrivateKey(): string | null {
+  const key = process.env.VAPID_PRIVATE_KEY?.trim();
+  return key ? key : null;
+}
+
+function getVapidSubject(): string {
+  const explicit = process.env.VAPID_SUBJECT?.trim();
+  if (explicit) return explicit;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (siteUrl && (siteUrl.startsWith("https://") || siteUrl.startsWith("mailto:"))) {
+    return siteUrl;
+  }
+  return DEFAULT_VAPID_SUBJECT;
+}
+
+/**
+ * True when both VAPID keys are configured via env vars.
+ */
+export function isWebPushConfigured(): boolean {
+  return Boolean(getVapidPublicKey() && getVapidPrivateKey());
+}
+
+/**
+ * Convert a base64url VAPID public key to the Uint8Array expected by
+ * `PushManager.subscribe({ applicationServerKey })`.
+ */
+export function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) {
+    output[i] = raw.charCodeAt(i);
+  }
+  return output;
 }
 
 /**
@@ -215,15 +279,10 @@ export function encryptWebPushPayload(
 }
 
 function readEnvVapidKeys(): VapidKeys | null {
-  const publicKey = (
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ??
-    process.env.VAPID_PUBLIC_KEY ??
-    ""
-  ).trim();
-  const privateKey = (process.env.VAPID_PRIVATE_KEY ?? "").trim();
+  const publicKey = getVapidPublicKey();
+  const privateKey = getVapidPrivateKey();
   if (!publicKey || !privateKey) return null;
-  const subject = (process.env.VAPID_SUBJECT ?? DEFAULT_VAPID_SUBJECT).trim();
-  return { publicKey, privateKey, subject };
+  return { publicKey, privateKey, subject: getVapidSubject() };
 }
 
 /**
@@ -241,7 +300,7 @@ export async function getOrCreateVapidKeys(
     return globalThis.__wacrmCachedVapidKeys;
   }
 
-  const subject = (process.env.VAPID_SUBJECT ?? DEFAULT_VAPID_SUBJECT).trim();
+  const subject = getVapidSubject();
 
   const { data: existing, error: readErr } = await adminDb
     .from("push_vapid_keys")
@@ -277,7 +336,6 @@ export async function getOrCreateVapidKeys(
     throw new Error(`Failed to store VAPID keys: ${insertErr.message}`);
   }
 
-  // Re-read in case a concurrent process won the race.
   const { data: finalRow, error: rereadErr } = await adminDb
     .from("push_vapid_keys")
     .select("public_key, private_key_encrypted")
@@ -302,7 +360,11 @@ export async function getOrCreateVapidKeys(
 export function isValidPushEndpoint(endpoint: string): boolean {
   try {
     const parsed = new URL(endpoint);
-    return parsed.protocol === "https:";
+    if (parsed.protocol === "https:") return true;
+    return (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    );
   } catch {
     return false;
   }
@@ -313,7 +375,7 @@ export function isValidPushEndpoint(endpoint: string): boolean {
  */
 export async function sendWebPushNotification(
   subscription: PushSubscriptionInput,
-  payload: WebPushPayload,
+  payload: PushNotificationPayload,
   vapid: VapidKeys,
   fetchImpl: typeof fetch = fetch,
   ttlSeconds = 3600,
@@ -327,7 +389,17 @@ export async function sendWebPushNotification(
     };
   }
 
-  const body = encryptWebPushPayload(JSON.stringify(payload), subscription.keys);
+  const serialized = JSON.stringify({
+    title: payload.title,
+    body: payload.body,
+    url: payload.url,
+    tag: payload.tag,
+    icon: payload.icon ?? "/icons/icon-192.png",
+    badge: payload.badge ?? "/icons/icon-192.png",
+    ...(payload.taskId ? { taskId: payload.taskId } : {}),
+  });
+
+  const body = encryptWebPushPayload(serialized, subscription.keys);
   const vapidHeaders = buildVapidHeaders(subscription.endpoint, vapid);
 
   const res = await fetchImpl(subscription.endpoint, {
@@ -354,4 +426,115 @@ export async function sendWebPushNotification(
     status: res.status,
     error: errorText || `Push service returned HTTP ${res.status}`,
   };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AdminClient = any;
+
+/**
+ * Deliver a Web Push notification to all subscribed devices in `accountId`
+ * (or a specific subset of `userIds`). Never throws — expired (404/410)
+ * subscriptions are pruned automatically, and any delivery errors are logged.
+ */
+export async function sendPushToUsers({
+  supabaseAdmin,
+  accountId,
+  userIds,
+  payload,
+  fetchImpl,
+}: {
+  supabaseAdmin: AdminClient;
+  accountId: string;
+  userIds?: string[];
+  payload: PushNotificationPayload;
+  fetchImpl?: typeof fetch;
+}): Promise<SendPushResult> {
+  let vapid: VapidKeys;
+  try {
+    vapid = await getOrCreateVapidKeys(supabaseAdmin as SupabaseClient);
+  } catch (err) {
+    console.warn(
+      "[web-push] VAPID keys unavailable:",
+      err instanceof Error ? err.message : err,
+    );
+    return { sent: 0, failed: 0, removed: 0 };
+  }
+
+  try {
+    let query = supabaseAdmin
+      .from("push_subscriptions")
+      .select("id, user_id, endpoint, p256dh, auth")
+      .eq("account_id", accountId);
+
+    if (userIds && userIds.length > 0) {
+      query = query.in("user_id", userIds);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.error("[web-push] failed to load subscriptions:", error.message);
+      return { sent: 0, failed: 0, removed: 0 };
+    }
+
+    const rows = (data ?? []) as PushSubscriptionRow[];
+    if (rows.length === 0) {
+      return { sent: 0, failed: 0, removed: 0 };
+    }
+
+    const staleIds: string[] = [];
+    let sent = 0;
+    let failed = 0;
+
+    await Promise.all(
+      rows.map(async (sub) => {
+        try {
+          const res = await sendWebPushNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            payload,
+            vapid,
+            fetchImpl,
+          );
+          if (res.ok) {
+            sent += 1;
+          } else if (res.expired) {
+            staleIds.push(sub.id);
+          } else {
+            failed += 1;
+            console.warn(
+              "[web-push] delivery failed:",
+              res.status,
+              res.error,
+            );
+          }
+        } catch (err) {
+          failed += 1;
+          console.warn(
+            "[web-push] delivery threw:",
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }),
+    );
+
+    if (staleIds.length > 0) {
+      const { error: delError } = await supabaseAdmin
+        .from("push_subscriptions")
+        .delete()
+        .in("id", staleIds);
+      if (delError) {
+        console.warn(
+          "[web-push] failed to prune stale subscriptions:",
+          delError.message,
+        );
+      }
+    }
+
+    return { sent, failed, removed: staleIds.length };
+  } catch (err) {
+    console.error("[web-push] unexpected error:", err);
+    return { sent: 0, failed: 0, removed: 0 };
+  }
 }

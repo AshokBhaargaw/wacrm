@@ -43,7 +43,8 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "more": "More"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -403,7 +404,8 @@
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
       "sessionExpiredPlaceholder": "Session expired - use a template",
-      "typeMessagePlaceholder": "Type a message...",
+      "typeMessagePlaceholder": "Type a message... (Shift+Enter for new line)",
+      "typeMessagePlaceholderMobile": "Type a message...",
       "readOnlyTitle": "Read-only — your role can't send messages",
       "recording": "Recording… {current} / {max}",
       "cancel": "Cancel",
@@ -2118,7 +2120,8 @@
       "title": "Browser notifications",
       "description": "Get push and desktop alerts for new customer messages and due task reminders. Saved to this device.",
       "toggleLabel": "Enable push & desktop notifications",
-      "toggleDesc": "Delivers background Web Push alerts when supported, and desktop alerts while a tab is open.",
+      "toggleDesc": "Works only while the app is open in a browser tab.",
+      "toggleDescPush": "Works in the background, even when the app is closed.",
       "statusGranted": "Allowed by your browser (active while a tab is open).",
       "statusPushActive": "Allowed by your browser — background Web Push is active on this device.",
       "statusDefault": "Turning this on will ask your browser for permission.",
@@ -2130,6 +2133,9 @@
       "testTitle": "Test notification",
       "testBody": "Notifications are working. Task reminders and new customer messages will show up like this.",
       "permissionDeniedToast": "Your browser blocked notifications",
+      "pushActive": "Background push active",
+      "pushSubscribeError": "Could not enable background push notifications",
+      "pushTestSent": "Test push notification sent",
       "labels": {
         "fallbackTitle": "New message",
         "image": "📷 Photo",
@@ -3177,5 +3183,11 @@
       "tabOnlyToast": "Desktop alerts enabled while the app is open",
       "deniedToast": "Browser blocked notifications"
     }
+  },
+  "PwaInstall": {
+    "title": "Install waCRM",
+    "description": "Add to your home screen for quick access",
+    "install": "Install",
+    "dismiss": "Dismiss install prompt"
   }
 }

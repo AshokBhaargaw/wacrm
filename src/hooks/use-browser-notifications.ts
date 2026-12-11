@@ -19,8 +19,9 @@ import {
   type NotificationLabels,
 } from "@/lib/notifications/browser-notify";
 import {
+  ensureWebPushSubscribed,
   getExistingPushSubscription,
-  subscribeDeviceToWebPush,
+  showLocalNotification,
 } from "@/lib/notifications/push-client";
 
 const serverSnapshot = () => false;
@@ -74,9 +75,9 @@ export function useBrowserNotifications(): void {
   const [nextTaskDueAt, setNextTaskDueAt] = useState<string | null>(null);
   const [timerSliceTick, setTimerSliceTick] = useState(0);
 
-  // Keep the next pending un-notified task's `due_at` tracked so open tabs
-  // fire `/api/tasks/notifications/process` right on the due second (works
-  // even on serverless deployments without a background setInterval poller).
+  // Track the next pending un-notified task's `due_at` so open tabs
+  // trigger `/api/tasks/notifications/process` right on the due second
+  // (works even on serverless deployments without a background poller).
   useEffect(() => {
     if (!user?.id || !accountId) return;
     const supabase = createClient();
@@ -155,10 +156,9 @@ export function useBrowserNotifications(): void {
   useEffect(() => {
     if (!enabled || !user?.id) return;
     if (getNotificationPermission() !== "granted") return;
-    void subscribeDeviceToWebPush();
+    void ensureWebPushSubscribed();
   }, [enabled, user?.id]);
 
-  // Desktop notification listeners for inbound customer messages & task_due alerts.
   useEffect(() => {
     if (!enabled || !user?.id) return;
     if (getNotificationPermission() === "unsupported") return;
@@ -190,26 +190,26 @@ export function useBrowserNotifications(): void {
       );
 
       try {
-        const notification = new Notification(title, {
-          body,
-          tag: msg.conversation_id,
-          icon: "/icon",
-        });
-        notification.onclick = () => {
-          window.focus();
-          router.push(conversationHref(msg.conversation_id));
-          notification.close();
-        };
+        const href = conversationHref(msg.conversation_id);
+        await showLocalNotification(
+          title,
+          {
+            body,
+            tag: msg.conversation_id,
+            icon: "/icons/icon-192.png",
+            url: href,
+          },
+          () => {
+            window.focus();
+            router.push(href);
+          },
+        );
       } catch (err) {
         console.error("[useBrowserNotifications] failed to show:", err);
       }
     };
 
     const notifyDueTaskFallback = async (notif: AppNotification) => {
-      // When this browser already has an active Web Push subscription, the
-      // service worker's `push` handler displays the OS notification so we
-      // don't double-fire. If Web Push isn't active on this device, show the
-      // Notification directly while the tab is open.
       const existingPushSub = await getExistingPushSubscription();
       if (cancelled || existingPushSub) return;
 
@@ -226,22 +226,25 @@ export function useBrowserNotifications(): void {
         : "/tasks";
 
       try {
-        const desktopNotif = new Notification(title, {
-          body: notif.body ?? "",
-          tag: notif.task_id ? `task-due:${notif.task_id}` : notif.id,
-          icon: "/icon",
-        });
-        desktopNotif.onclick = () => {
-          window.focus();
-          router.push(href);
-          desktopNotif.close();
-        };
+        await showLocalNotification(
+          title,
+          {
+            body: notif.body ?? "",
+            tag: notif.task_id ? `task-due:${notif.task_id}` : notif.id,
+            icon: "/icons/icon-192.png",
+            url: href,
+          },
+          () => {
+            window.focus();
+            router.push(href);
+          },
+        );
       } catch (err) {
         console.error("[useBrowserNotifications] task notification failed:", err);
       }
     };
 
-    const msgChannel = supabase
+    const channel = supabase
       .channel("browser-notifications")
       .on(
         "postgres_changes",
@@ -280,7 +283,7 @@ export function useBrowserNotifications(): void {
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(msgChannel);
+      supabase.removeChannel(channel);
     };
   }, [enabled, router, user?.id]);
 }

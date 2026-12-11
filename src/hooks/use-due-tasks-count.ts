@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 export function useDueTasksCount(): number {
   const { accountId } = useAuth();
   const [count, setCount] = useState(0);
+  const instanceId = useId();
 
   useEffect(() => {
     if (!accountId) return;
@@ -39,7 +40,7 @@ export function useDueTasksCount(): number {
     }, 60_000);
 
     const channel = supabase
-      .channel(`tasks-due-count:${accountId}`)
+      .channel(`tasks-due-count:${accountId}:${instanceId}`)
       .on(
         "postgres_changes",
         {
@@ -59,7 +60,7 @@ export function useDueTasksCount(): number {
       window.clearInterval(interval);
       supabase.removeChannel(channel);
     };
-  }, [accountId]);
+  }, [accountId, instanceId]);
 
   return accountId ? count : 0;
 }

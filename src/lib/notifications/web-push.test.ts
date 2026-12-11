@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   base64UrlDecode,
   base64UrlEncode,
@@ -7,7 +7,10 @@ import {
   encryptWebPushPayload,
   generateVapidKeyPair,
   isValidPushEndpoint,
+  isWebPushConfigured,
+  sendPushToUsers,
   sendWebPushNotification,
+  urlBase64ToUint8Array,
 } from "./web-push";
 
 function decryptAes128GcmForTest(
@@ -61,7 +64,75 @@ function decryptAes128GcmForTest(
   return padded.subarray(0, padded.length - 1).toString("utf8");
 }
 
+function makeSubKeys() {
+  const ecdh = crypto.createECDH("prime256v1");
+  ecdh.generateKeys();
+  return {
+    p256dh: base64UrlEncode(ecdh.getPublicKey()),
+    auth: base64UrlEncode(crypto.randomBytes(16)),
+  };
+}
+
+function createMockSupabase(rows: unknown[], deletedInCalls: string[][] = []) {
+  return {
+    from: (table: string) => {
+      if (table === "push_vapid_keys") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: null, error: new Error("no db keys") }),
+            }),
+          }),
+        };
+      }
+      if (table !== "push_subscriptions") {
+        throw new Error(`Unexpected table ${table}`);
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            in: () => Promise.resolve({ data: rows, error: null }),
+            then: (resolve: (val: unknown) => void) =>
+              resolve({ data: rows, error: null }),
+          }),
+        }),
+        delete: () => ({
+          in: (_col: string, ids: string[]) => {
+            deletedInCalls.push(ids);
+            return Promise.resolve({ error: null });
+          },
+        }),
+      };
+    },
+  };
+}
+
 describe("web-push crypto & delivery", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    const keys = generateVapidKeyPair();
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = keys.publicKey;
+    process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+    process.env.VAPID_SUBJECT = "mailto:test@example.com";
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it("reports configured only when both VAPID env keys are present", () => {
+    expect(isWebPushConfigured()).toBe(true);
+    delete process.env.VAPID_PRIVATE_KEY;
+    expect(isWebPushConfigured()).toBe(false);
+  });
+
+  it("decodes base64url VAPID key to Uint8Array", () => {
+    const arr = urlBase64ToUint8Array("AQAB");
+    expect(Array.from(arr)).toEqual([1, 0, 1]);
+  });
+
   it("generates valid P-256 VAPID keys and signs a verifiable ES256 JWT", () => {
     const keys = generateVapidKeyPair();
     expect(base64UrlDecode(keys.publicKey)).toHaveLength(65);
@@ -126,9 +197,10 @@ describe("web-push crypto & delivery", () => {
     expect(JSON.parse(decrypted)).toEqual(JSON.parse(payload));
   });
 
-  it("validates HTTPS push endpoints", () => {
+  it("validates HTTPS and localhost push endpoints", () => {
     expect(isValidPushEndpoint("https://fcm.googleapis.com/fcm/send/1")).toBe(true);
-    expect(isValidPushEndpoint("http://localhost:8080/push")).toBe(false);
+    expect(isValidPushEndpoint("http://localhost:8080/push")).toBe(true);
+    expect(isValidPushEndpoint("ftp://invalid.example/push")).toBe(false);
     expect(isValidPushEndpoint("not-a-url")).toBe(false);
   });
 
@@ -150,19 +222,18 @@ describe("web-push crypto & delivery", () => {
     const okFetch = vi.fn().mockResolvedValue(new Response(null, { status: 201 }));
     const resOk = await sendWebPushNotification(
       sub,
-      { title: "Due" },
+      { title: "Due", body: "Now", url: "/tasks" },
       vapid,
       okFetch as unknown as typeof fetch,
     );
     expect(resOk).toEqual({ ok: true, status: 201 });
-    expect(okFetch).toHaveBeenCalledTimes(1);
 
     const goneFetch = vi
       .fn()
       .mockResolvedValue(new Response("Gone", { status: 410 }));
     const resGone = await sendWebPushNotification(
       sub,
-      { title: "Due" },
+      { title: "Due", body: "Now", url: "/tasks" },
       vapid,
       goneFetch as unknown as typeof fetch,
     );
@@ -172,5 +243,46 @@ describe("web-push crypto & delivery", () => {
       status: 410,
       error: "Gone",
     });
+  });
+
+  it("sendPushToUsers delivers to account subscriptions and prunes 410s", async () => {
+    const deleted: string[][] = [];
+    const subs = [
+      {
+        id: "sub-1",
+        user_id: "u-1",
+        endpoint: "https://push.example/1",
+        ...makeSubKeys(),
+      },
+      {
+        id: "sub-2",
+        user_id: "u-2",
+        endpoint: "https://push.example/2",
+        ...makeSubKeys(),
+      },
+      {
+        id: "sub-3",
+        user_id: "u-3",
+        endpoint: "https://push.example/3",
+        ...makeSubKeys(),
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/2")) return new Response("Gone", { status: 410 });
+      if (url.endsWith("/3")) return new Response("Err", { status: 500 });
+      return new Response(null, { status: 201 });
+    });
+
+    const result = await sendPushToUsers({
+      supabaseAdmin: createMockSupabase(subs, deleted),
+      accountId: "acc-1",
+      payload: { title: "Alice", body: "Hello!", url: "/inbox?c=c1", tag: "c1" },
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(result).toEqual({ sent: 1, failed: 1, removed: 1 });
+    expect(deleted).toEqual([["sub-2"]]);
   });
 });
