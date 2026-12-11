@@ -3152,7 +3152,9 @@
       "editTitle": "Editar tarefa",
       "subtitle": "Defina um lembrete por horário para acompanhamento, mensagem, ligação ou pendência.",
       "typeLabel": "Tipo de tarefa",
+      "suggestionsLabel": "Sugestões",
       "titleLabel": "Tarefa",
+      "titlePlaceholder": "ex., Follow up for taxi",
       "placeholders": {
         "follow_up": "ex., Fazer acompanhamento com Priya sobre a proposta",
         "message": "ex., Enviar mensagem para Rahul com os detalhes",

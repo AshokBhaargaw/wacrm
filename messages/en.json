@@ -3152,7 +3152,9 @@
       "editTitle": "Edit Task",
       "subtitle": "Set a time-based reminder for a follow-up, message, call, or to-do.",
       "typeLabel": "Task type",
+      "suggestionsLabel": "Suggestions",
       "titleLabel": "Task",
+      "titlePlaceholder": "e.g., Follow up for taxi",
       "placeholders": {
         "follow_up": "e.g., Follow up with Priya on proposal",
         "message": "e.g., Message Rahul with onboarding details",

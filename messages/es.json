@@ -3152,7 +3152,9 @@
       "editTitle": "Editar tarea",
       "subtitle": "Configura un recordatorio por hora para un seguimiento, mensaje, llamada o pendiente.",
       "typeLabel": "Tipo de tarea",
+      "suggestionsLabel": "Sugerencias",
       "titleLabel": "Tarea",
+      "titlePlaceholder": "ej., Follow up for taxi",
       "placeholders": {
         "follow_up": "ej., Hacer seguimiento con Priya sobre la propuesta",
         "message": "ej., Enviar mensaje a Rahul con los detalles",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -24,8 +24,8 @@ import {
   type QuickDuePreset,
   type TaskTabFilter,
 } from "@/lib/tasks/time";
-import { TASK_TYPES } from "@/lib/tasks/validation";
-import type { Task, TaskType } from "@/types";
+import { TASK_SUGGESTIONS } from "@/lib/tasks/suggestions";
+import type { Task } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -85,8 +85,8 @@ export default function TasksPage() {
   const [search, setSearch] = useState("");
 
   // Inline quick-add form state
+  const quickTitleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
-  const [taskType, setTaskType] = useState<TaskType>("follow_up");
   const [dueDate, setDueDate] = useState(
     () => toLocalDateTimeInputs(computeQuickDueDate("1h")).date,
   );
@@ -265,7 +265,7 @@ export default function TasksPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: trimmed,
-          task_type: taskType,
+          task_type: "follow_up",
           due_at: dueAtIso,
         }),
       });
@@ -441,9 +441,10 @@ export default function TasksPage() {
         >
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
+              ref={quickTitleRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={t("quickAdd.placeholder")}
+              placeholder={t("form.titlePlaceholder")}
               maxLength={200}
               className="flex-1"
             />
@@ -483,19 +484,22 @@ export default function TasksPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              {TASK_TYPES.map((typeOption) => (
+              {TASK_SUGGESTIONS.map((suggestion) => (
                 <button
-                  key={typeOption}
+                  key={suggestion}
                   type="button"
-                  onClick={() => setTaskType(typeOption)}
+                  onClick={() => {
+                    setTitle(suggestion);
+                    quickTitleRef.current?.focus();
+                  }}
                   className={cn(
                     "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
-                    taskType === typeOption
+                    title.trim() === suggestion
                       ? "border-primary/40 bg-primary/15 text-primary"
                       : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
-                  {t(`types.${typeOption}`)}
+                  {suggestion}
                 </button>
               ))}
             </div>

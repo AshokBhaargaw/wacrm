@@ -3152,7 +3152,9 @@
       "editTitle": "작업 수정",
       "subtitle": "후속 조치, 메시지, 전화 또는 할 일에 대한 시간 기반 알림을 설정하세요.",
       "typeLabel": "작업 유형",
+      "suggestionsLabel": "추천 항목",
       "titleLabel": "작업",
+      "titlePlaceholder": "예: Follow up for taxi",
       "placeholders": {
         "follow_up": "예: 제안서 관련 Priya 후속 연락",
         "message": "예: 온보딩 안내 메시지 Rahul에게 보내기",

@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   computeQuickDueDate,
   fromLocalDateTimeInputs,
   toLocalDateTimeInputs,
   type QuickDuePreset,
 } from "@/lib/tasks/time";
-import { TASK_PRIORITIES, TASK_TYPES } from "@/lib/tasks/validation";
-import type { Contact, Task, TaskPriority, TaskType } from "@/types";
+import { TASK_SUGGESTIONS } from "@/lib/tasks/suggestions";
+import type { Contact, Task } from "@/types";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Loader2, User } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -51,11 +50,9 @@ export function TaskFormDialog({
 }: TaskFormDialogProps) {
   const t = useTranslations("Tasks");
   const isEdit = Boolean(task);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [taskType, setTaskType] = useState<TaskType>("follow_up");
-  const [priority, setPriority] = useState<TaskPriority>("medium");
   const [dueDate, setDueDate] = useState("");
   const [dueTime, setDueTime] = useState("");
   const [activePreset, setActivePreset] = useState<QuickDuePreset | null>("1h");
@@ -65,18 +62,12 @@ export function TaskFormDialog({
     if (!open) return;
     if (task) {
       setTitle(task.title);
-      setDescription(task.description ?? "");
-      setTaskType(task.task_type);
-      setPriority(task.priority);
       const local = toLocalDateTimeInputs(task.due_at);
       setDueDate(local.date);
       setDueTime(local.time);
       setActivePreset(null);
     } else {
       setTitle("");
-      setDescription("");
-      setTaskType("follow_up");
-      setPriority("medium");
       const local = toLocalDateTimeInputs(computeQuickDueDate("1h"));
       setDueDate(local.date);
       setDueTime(local.time);
@@ -89,6 +80,11 @@ export function TaskFormDialog({
     setDueDate(local.date);
     setDueTime(local.time);
     setActivePreset(preset);
+  }
+
+  function applySuggestion(suggestion: string) {
+    setTitle(suggestion);
+    titleInputRef.current?.focus();
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -110,13 +106,17 @@ export function TaskFormDialog({
     try {
       const url = task ? `/api/tasks/${task.id}` : "/api/tasks";
       const method = task ? "PATCH" : "POST";
-      const payload: Record<string, unknown> = {
-        title: trimmedTitle,
-        description: description.trim() || null,
-        task_type: taskType,
-        priority,
-        due_at: dueAtIso,
-      };
+      const payload: Record<string, unknown> = task
+        ? {
+            title: trimmedTitle,
+            due_at: dueAtIso,
+          }
+        : {
+            title: trimmedTitle,
+            task_type: "follow_up",
+            priority: "medium",
+            due_at: dueAtIso,
+          };
       if (!task && defaultContact?.id) {
         payload.contact_id = defaultContact.id;
       }
@@ -178,52 +178,32 @@ export function TaskFormDialog({
           <div className="space-y-1.5">
             <Label htmlFor="task-form-title">{t("form.titleLabel")}</Label>
             <Input
+              ref={titleInputRef}
               id="task-form-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={t(`form.placeholders.${taskType}`)}
+              placeholder={t("form.titlePlaceholder")}
               maxLength={200}
               required
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label>{t("form.typeLabel")}</Label>
+            <Label>{t("form.suggestionsLabel")}</Label>
             <div className="flex flex-wrap gap-1.5">
-              {TASK_TYPES.map((typeOption) => (
+              {TASK_SUGGESTIONS.map((suggestion) => (
                 <button
-                  key={typeOption}
+                  key={suggestion}
                   type="button"
-                  onClick={() => setTaskType(typeOption)}
+                  onClick={() => applySuggestion(suggestion)}
                   className={cn(
                     "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                    taskType === typeOption
+                    title.trim() === suggestion
                       ? "border-primary/50 bg-primary/15 text-primary"
                       : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
-                  {t(`types.${typeOption}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>{t("form.priorityLabel")}</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {TASK_PRIORITIES.map((priorityOption) => (
-                <button
-                  key={priorityOption}
-                  type="button"
-                  onClick={() => setPriority(priorityOption)}
-                  className={cn(
-                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                    priority === priorityOption
-                      ? "border-primary/50 bg-primary/15 text-primary"
-                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {t(`priorities.${priorityOption}`)}
+                  {suggestion}
                 </button>
               ))}
             </div>
@@ -270,20 +250,6 @@ export function TaskFormDialog({
                 required
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="task-form-description">
-              {t("form.descriptionLabel")}
-            </Label>
-            <Textarea
-              id="task-form-description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={t("form.descriptionPlaceholder")}
-              rows={2}
-              maxLength={2000}
-            />
           </div>
 
           <DialogFooter>
