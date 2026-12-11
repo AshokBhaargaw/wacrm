@@ -201,7 +201,7 @@ export interface Conversation {
 // Notifications (migration 027)
 // ============================================================
 
-export type NotificationType = 'conversation_assigned';
+export type NotificationType = 'conversation_assigned' | 'task_due';
 
 export interface Notification {
   id: string;
@@ -211,6 +211,7 @@ export interface Notification {
   type: NotificationType;
   conversation_id?: string;
   contact_id?: string;
+  task_id?: string | null;
   /** Who triggered it. Null when an automation/system assigned it. */
   actor_user_id?: string;
   title: string;
@@ -764,6 +765,7 @@ export interface Task {
   priority: TaskPriority;
   status: TaskStatus;
   due_at: string;
+  due_notified_at?: string | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;

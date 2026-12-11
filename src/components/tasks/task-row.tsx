@@ -14,6 +14,7 @@ interface TaskRowProps {
   now: Date;
   canEdit: boolean;
   busy?: boolean;
+  highlighted?: boolean;
   onToggleComplete: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
@@ -24,6 +25,7 @@ export function TaskRow({
   now,
   canEdit,
   busy = false,
+  highlighted = false,
   onToggleComplete,
   onEdit,
   onDelete,
@@ -48,6 +50,7 @@ export function TaskRow({
 
   return (
     <div
+      id={`task-${task.id}`}
       className={cn(
         "flex items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors",
         isOverdue
@@ -55,6 +58,7 @@ export function TaskRow({
           : isToday
             ? "border-amber-500/30"
             : "border-border",
+        highlighted && "ring-2 ring-primary/60",
         isCompleted && "opacity-70",
       )}
     >

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
 import type { Notification } from "@/types";
-import { Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, Clock, Loader2, UserPlus } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -15,10 +15,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { notificationText } from "@/lib/notifications/notification-text";
 
-// Icon per notification type. Only one type exists today
-// (conversation_assigned) but this keeps future types a one-line add.
+// Icon per notification type.
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
+  task_due: Clock,
 };
 
 export default function NotificationsPage() {
@@ -32,6 +32,7 @@ export default function NotificationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [actorNames, setActorNames] = useState<Record<string, string>>({});
   const [contactNames, setContactNames] = useState<Record<string, string>>({});
+  const [taskTitles, setTaskTitles] = useState<Record<string, string>>({});
   const [markingAll, setMarkingAll] = useState(false);
 
   const load = useCallback(async () => {
@@ -50,18 +51,23 @@ export default function NotificationsPage() {
     const rows = (data ?? []) as Notification[];
     const actorIds = [...new Set(rows.flatMap((row) => row.actor_user_id ? [row.actor_user_id] : []))];
     const contactIds = [...new Set(rows.flatMap((row) => row.contact_id ? [row.contact_id] : []))];
+    const taskIds = [...new Set(rows.flatMap((row) => row.task_id ? [row.task_id] : []))];
     // The database stores English notification copy. Resolve the structured
     // references so the UI can translate it while preserving people's names.
-    const [actors, contacts] = await Promise.all([
+    const [actors, contacts, tasks] = await Promise.all([
       actorIds.length
         ? supabase.from("profiles").select("user_id, full_name").eq("account_id", accountId).in("user_id", actorIds)
         : Promise.resolve({ data: [] }),
       contactIds.length
         ? supabase.from("contacts").select("id, name, phone").eq("account_id", accountId).in("id", contactIds)
         : Promise.resolve({ data: [] }),
+      taskIds.length
+        ? supabase.from("tasks").select("id, title").eq("account_id", accountId).in("id", taskIds)
+        : Promise.resolve({ data: [] }),
     ]);
     setActorNames(Object.fromEntries((actors.data ?? []).map((row) => [row.user_id, row.full_name?.trim() || ""])));
     setContactNames(Object.fromEntries((contacts.data ?? []).map((row) => [row.id, row.name?.trim() || row.phone || ""])));
+    setTaskTitles(Object.fromEntries((tasks.data ?? []).map((row) => [row.id, row.title?.trim() || ""])));
     setError(null);
     setNotifications(rows);
   }, [accountId]);
@@ -145,7 +151,11 @@ export default function NotificationsPage() {
   const handleClick = useCallback(
     (n: Notification) => {
       if (!n.read_at) markRead(n.id);
-      if (n.conversation_id) {
+      if (n.task_id) {
+        router.push(`/tasks?task=${encodeURIComponent(n.task_id)}`);
+      } else if (n.type === "task_due") {
+        router.push("/tasks");
+      } else if (n.conversation_id) {
         router.push(`/inbox?c=${n.conversation_id}`);
       }
     },
@@ -237,6 +247,7 @@ export default function NotificationsPage() {
             const copy = notificationText(n, {
               actor: n.actor_user_id ? actorNames[n.actor_user_id] : undefined,
               contact: n.contact_id ? contactNames[n.contact_id] : undefined,
+              taskTitle: n.task_id ? taskTitles[n.task_id] : undefined,
             }, t);
             return (
               <li key={n.id}>

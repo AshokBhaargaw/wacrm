@@ -2116,17 +2116,19 @@
     },
     "browserNotifications": {
       "title": "Notificações do navegador",
-      "description": "Receba um alerta na área de trabalho para cada nova mensagem de cliente, mesmo quando estiver em outra página. Salvo neste dispositivo.",
-      "toggleLabel": "Avisar sobre novas mensagens de clientes",
-      "toggleDesc": "Funciona apenas enquanto o app estiver aberto em uma aba do navegador.",
-      "statusGranted": "Permitido pelo seu navegador.",
+      "description": "Receba alertas push e na área de trabalho para novas mensagens de clientes e lembretes de tarefas no prazo. Salvo neste dispositivo.",
+      "toggleLabel": "Ativar notificações push e na área de trabalho",
+      "toggleDesc": "Entrega alertas Web Push em segundo plano quando compatível e alertas na área de trabalho com a aba aberta.",
+      "statusGranted": "Permitido pelo seu navegador (ativo enquanto uma aba estiver aberta).",
+      "statusPushActive": "Permitido pelo seu navegador — o Web Push em segundo plano está ativo neste dispositivo.",
       "statusDefault": "Ao ativar, seu navegador pedirá permissão.",
       "statusDenied": "Bloqueado nas configurações do navegador",
       "deniedHint": "Permita notificações para este site nas configurações do site do seu navegador (geralmente o ícone de cadeado ao lado da barra de endereço) e recarregue a página.",
       "unsupported": "Este navegador não oferece suporte a notificações na área de trabalho.",
       "sendTest": "Enviar notificação de teste",
+      "testSent": "Notificação push de teste enviada.",
       "testTitle": "Notificação de teste",
-      "testBody": "As notificações estão funcionando. Novas mensagens de clientes aparecerão assim.",
+      "testBody": "As notificações estão funcionando. Lembretes de tarefas e novas mensagens de clientes aparecerão assim.",
       "permissionDeniedToast": "Seu navegador bloqueou as notificações",
       "labels": {
         "fallbackTitle": "Nova mensagem",
@@ -2391,6 +2393,7 @@
   "Notifications": {
     "assignedTitle": "Nova conversa atribuída",
     "assignedBody": "{actor} atribuiu a você uma conversa com {contact}",
+    "taskDueTitle": "Tarefa vencida: {title}",
     "unknownActor": "Alguém",
     "unknownContact": "um contato",
     "title": "Notificações",
@@ -3164,6 +3167,15 @@
       "created": "Tarefa criada",
       "updated": "Tarefa atualizada",
       "saveFailed": "Não foi possível salvar a tarefa"
+    },
+    "push": {
+      "activeBadge": "Lembretes push ativos",
+      "promptHint": "Ative as notificações push para ser lembrado exatamente no prazo das tarefas.",
+      "deniedHint": "As notificações push estão bloqueadas nas configurações do navegador. Permita este site para receber lembretes.",
+      "enableButton": "Ativar notificações push",
+      "enabledToast": "Notificações push ativadas para tarefas",
+      "tabOnlyToast": "Alertas na área de trabalho ativados com o app aberto",
+      "deniedToast": "Seu navegador bloqueou as notificações"
     }
   }
 }

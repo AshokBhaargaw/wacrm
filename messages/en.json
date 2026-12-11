@@ -2116,17 +2116,19 @@
     },
     "browserNotifications": {
       "title": "Browser notifications",
-      "description": "Get a desktop alert for every new customer message, even while you're on another page. Saved to this device.",
-      "toggleLabel": "Notify me about new customer messages",
-      "toggleDesc": "Works only while the app is open in a browser tab.",
-      "statusGranted": "Allowed by your browser.",
+      "description": "Get push and desktop alerts for new customer messages and due task reminders. Saved to this device.",
+      "toggleLabel": "Enable push & desktop notifications",
+      "toggleDesc": "Delivers background Web Push alerts when supported, and desktop alerts while a tab is open.",
+      "statusGranted": "Allowed by your browser (active while a tab is open).",
+      "statusPushActive": "Allowed by your browser — background Web Push is active on this device.",
       "statusDefault": "Turning this on will ask your browser for permission.",
       "statusDenied": "Blocked in browser settings",
       "deniedHint": "Allow notifications for this site in your browser's site settings (usually the lock icon next to the address bar), then reload the page.",
       "unsupported": "This browser doesn't support desktop notifications.",
       "sendTest": "Send test notification",
+      "testSent": "Test push notification sent.",
       "testTitle": "Test notification",
-      "testBody": "Notifications are working. New customer messages will show up like this.",
+      "testBody": "Notifications are working. Task reminders and new customer messages will show up like this.",
       "permissionDeniedToast": "Your browser blocked notifications",
       "labels": {
         "fallbackTitle": "New message",
@@ -2391,6 +2393,7 @@
   "Notifications": {
     "assignedTitle": "New conversation assigned",
     "assignedBody": "{actor} assigned you a conversation with {contact}",
+    "taskDueTitle": "Task due: {title}",
     "unknownActor": "Someone",
     "unknownContact": "a contact",
     "title": "Notifications",
@@ -3164,6 +3167,15 @@
       "created": "Task created",
       "updated": "Task updated",
       "saveFailed": "Couldn't save task"
+    },
+    "push": {
+      "activeBadge": "Push reminders on",
+      "promptHint": "Enable push notifications to get reminded right when tasks are due.",
+      "deniedHint": "Push notifications are blocked in your browser settings. Allow them for this site to get due-time reminders.",
+      "enableButton": "Enable push notifications",
+      "enabledToast": "Push notifications enabled for due tasks",
+      "tabOnlyToast": "Desktop alerts enabled while the app is open",
+      "deniedToast": "Browser blocked notifications"
     }
   }
 }

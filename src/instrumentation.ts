@@ -41,10 +41,31 @@ export async function register() {
     globalThis.__wacrmScheduledPollerBusy = true;
     try {
       const { supabaseAdmin } = await import('@/lib/automations/admin-client');
-      const { processDueScheduledMessages } = await import(
-        '@/lib/whatsapp/scheduled-messages'
-      );
-      await processDueScheduledMessages(supabaseAdmin());
+      const admin = supabaseAdmin();
+
+      try {
+        const { processDueScheduledMessages } = await import(
+          '@/lib/whatsapp/scheduled-messages'
+        );
+        await processDueScheduledMessages(admin);
+      } catch (err) {
+        console.error(
+          '[scheduled-messages-poller] tick failed:',
+          err instanceof Error ? err.message : err,
+        );
+      }
+
+      try {
+        const { processDueTaskNotifications } = await import(
+          '@/lib/tasks/due-notifications'
+        );
+        await processDueTaskNotifications(admin);
+      } catch (err) {
+        console.error(
+          '[task-due-notifications-poller] tick failed:',
+          err instanceof Error ? err.message : err,
+        );
+      }
     } catch (err) {
       console.error(
         '[scheduled-messages-poller] tick failed:',

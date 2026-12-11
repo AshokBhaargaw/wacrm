@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Bell, BellRing, CircleAlert, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -21,11 +21,12 @@ import {
   writeBrowserNotifyPref,
   type BrowserNotifyPermission,
 } from '@/lib/notifications/browser-notify';
+import {
+  getExistingPushSubscription,
+  subscribeDeviceToWebPush,
+  unsubscribeDeviceFromWebPush,
+} from '@/lib/notifications/push-client';
 
-// `Notification.permission` has no change event of its own. Re-read it
-// whenever the tab regains focus (the user may have flipped the site
-// setting in the browser UI) and whenever our own preference changes
-// (right after requestPermission resolves).
 function subscribePermission(onChange: () => void): () => void {
   window.addEventListener('focus', onChange);
   document.addEventListener('visibilitychange', onChange);
@@ -40,10 +41,9 @@ function subscribePermission(onChange: () => void): () => void {
 const serverPermission = (): BrowserNotifyPermission => 'unsupported';
 
 /**
- * "Browser notifications" card — device-scoped opt-in for desktop
- * alerts about new customer messages (issue #516). Persistence is
- * localStorage; the browser's own permission grant is the real gate,
- * so the switch reads as off whenever that grant is missing.
+ * "Browser notifications" card — device-scoped opt-in for desktop & Web Push
+ * alerts (new customer messages + due task reminders). Persistence is
+ * localStorage + push_subscriptions when PushManager is supported.
  */
 export function BrowserNotificationsCard({ className }: { className?: string }) {
   const t = useTranslations('Settings.browserNotifications');
@@ -54,29 +54,63 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     serverPermission,
   );
   const [requesting, setRequesting] = useState(false);
+  const [pushActive, setPushActive] = useState(false);
 
   const supported = permission !== 'unsupported';
   const checked = enabled && permission === 'granted';
 
+  useEffect(() => {
+    if (!checked) {
+      setPushActive(false);
+      return;
+    }
+    let cancelled = false;
+    void getExistingPushSubscription().then((sub) => {
+      if (!cancelled) setPushActive(Boolean(sub));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [checked]);
+
   const onToggle = async (next: boolean) => {
     if (!next) {
-      writeBrowserNotifyPref(false);
+      setRequesting(true);
+      try {
+        await unsubscribeDeviceFromWebPush();
+        setPushActive(false);
+        writeBrowserNotifyPref(false);
+      } finally {
+        setRequesting(false);
+      }
       return;
     }
+
     if (permission === 'granted') {
-      writeBrowserNotifyPref(true);
+      setRequesting(true);
+      try {
+        writeBrowserNotifyPref(true);
+        const res = await subscribeDeviceToWebPush();
+        setPushActive(res.subscribed);
+      } finally {
+        setRequesting(false);
+      }
       return;
     }
+
     if (permission === 'denied') {
       toast.error(t('statusDenied'), { description: t('deniedHint') });
       return;
     }
+
     setRequesting(true);
     try {
       const result = await Notification.requestPermission();
-      // Also dispatches the change event, which refreshes `permission`.
       writeBrowserNotifyPref(result === 'granted');
-      if (result === 'denied') {
+      if (result === 'granted') {
+        const res = await subscribeDeviceToWebPush();
+        setPushActive(res.subscribed);
+      } else if (result === 'denied') {
         toast.error(t('permissionDeniedToast'), { description: t('deniedHint') });
       }
     } finally {
@@ -84,7 +118,27 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     }
   };
 
-  const sendTest = () => {
+  const sendTest = async () => {
+    if (pushActive) {
+      try {
+        const res = await fetch('/api/push/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: t('testTitle'),
+            body: t('testBody'),
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { sent?: number };
+        if (res.ok && (data.sent ?? 0) > 0) {
+          toast.success(t('testSent'));
+          return;
+        }
+      } catch {
+        // Fall through to direct browser notification
+      }
+    }
+
     try {
       new Notification(t('testTitle'), {
         body: t('testBody'),
@@ -98,7 +152,9 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
 
   const statusKey =
     permission === 'granted'
-      ? 'statusGranted'
+      ? pushActive
+        ? 'statusPushActive'
+        : 'statusGranted'
       : permission === 'denied'
         ? 'statusDenied'
         : 'statusDefault';
@@ -153,7 +209,7 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
               type="button"
               variant="outline"
               size="sm"
-              onClick={sendTest}
+              onClick={() => void sendTest()}
               disabled={!checked}
             >
               <BellRing className="size-4" />

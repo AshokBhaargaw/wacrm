@@ -1,9 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
+import { useBrowserNotifyPref } from "@/hooks/use-browser-notifications";
+import {
+  BROWSER_NOTIFY_CHANGE_EVENT,
+  getNotificationPermission,
+  writeBrowserNotifyPref,
+  type BrowserNotifyPermission,
+} from "@/lib/notifications/browser-notify";
+import { subscribeDeviceToWebPush } from "@/lib/notifications/push-client";
 import {
   computeQuickDueDate,
   computeTaskCounts,
@@ -26,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { TaskRow } from "@/components/tasks/task-row";
-import { CheckSquare, Loader2, Plus } from "lucide-react";
+import { Bell, BellRing, CheckSquare, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -39,10 +48,31 @@ const QUICK_PRESETS: readonly QuickDuePreset[] = [
   "tomorrow_9am",
 ] as const;
 
+function subscribePermission(onChange: () => void): () => void {
+  window.addEventListener("focus", onChange);
+  document.addEventListener("visibilitychange", onChange);
+  window.addEventListener(BROWSER_NOTIFY_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("focus", onChange);
+    document.removeEventListener("visibilitychange", onChange);
+    window.removeEventListener(BROWSER_NOTIFY_CHANGE_EVENT, onChange);
+  };
+}
+
+const serverPermission = (): BrowserNotifyPermission => "unsupported";
+
 export default function TasksPage() {
   const t = useTranslations("Tasks");
   const { accountId } = useAuth();
   const canEdit = useCan("send-messages");
+  const notifyEnabled = useBrowserNotifyPref();
+  const notifyPermission = useSyncExternalStore(
+    subscribePermission,
+    getNotificationPermission,
+    serverPermission,
+  );
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +152,43 @@ export default function TasksPage() {
       supabase.removeChannel(channel);
     };
   }, [accountId, loadTasks]);
+
+  useEffect(() => {
+    const taskId = new URLSearchParams(window.location.search).get("task");
+    if (!taskId) return;
+    setHighlightedTaskId(taskId);
+    const match = tasks.find((item) => item.id === taskId);
+    if (match) {
+      setActiveTab(match.status === "completed" ? "done" : "todo");
+      window.requestAnimationFrame(() => {
+        document
+          .getElementById(`task-${taskId}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  }, [tasks]);
+
+  async function enablePushNotifications() {
+    if (notifyPermission === "denied") return;
+    setEnablingPush(true);
+    try {
+      const result =
+        notifyPermission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+      writeBrowserNotifyPref(result === "granted");
+      if (result === "granted") {
+        const subRes = await subscribeDeviceToWebPush();
+        toast.success(
+          subRes.subscribed ? t("push.enabledToast") : t("push.tabOnlyToast"),
+        );
+      } else if (result === "denied") {
+        toast.error(t("push.deniedToast"));
+      }
+    } finally {
+      setEnablingPush(false);
+    }
+  }
 
   const counts = useMemo(() => computeTaskCounts(tasks, now), [tasks, now]);
 
@@ -267,14 +334,58 @@ export default function TasksPage() {
     }
   }, [deleteTarget, t]);
 
+  const pushSupported = notifyPermission !== "unsupported";
+  const pushActive = notifyEnabled && notifyPermission === "granted";
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          {t("page.title")}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t("page.subtitle")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            {t("page.title")}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("page.subtitle")}</p>
+        </div>
+
+        {pushSupported && pushActive && (
+          <Link
+            href="/settings?tab=profile"
+            className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+          >
+            <BellRing className="h-3.5 w-3.5" />
+            {t("push.activeBadge")}
+          </Link>
+        )}
       </div>
+
+      {pushSupported && !pushActive && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-4 py-2.5">
+          <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+            <Bell className="h-4 w-4 shrink-0 text-primary" />
+            <span>
+              {notifyPermission === "denied"
+                ? t("push.deniedHint")
+                : t("push.promptHint")}
+            </span>
+          </div>
+          {notifyPermission !== "denied" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={enablingPush}
+              onClick={() => void enablePushNotifications()}
+            >
+              {enablingPush ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Bell className="h-3.5 w-3.5" />
+              )}
+              {t("push.enableButton")}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Inline quick-add form */}
       {canEdit && (
@@ -383,6 +494,7 @@ export default function TasksPage() {
               now={now}
               canEdit={canEdit}
               busy={busyTaskIds.has(task.id)}
+              highlighted={highlightedTaskId === task.id}
               onToggleComplete={handleToggleComplete}
               onEdit={setEditingTask}
               onDelete={setDeleteTarget}
