@@ -23,7 +23,7 @@
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
-    "tasks": "Tasks",
+    "tasks": "Follow ups",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
@@ -33,7 +33,7 @@
     "beta": "Beta",
     "unreadConversations": "{count} unread {count, plural, =1 {conversation} other {conversations}}",
     "unreadNotifications": "{count} unread {count, plural, =1 {notification} other {notifications}}",
-    "dueTasks": "{count} {count, plural, =1 {due task} other {due tasks}}",
+    "dueTasks": "{count} {count, plural, =1 {due follow up} other {due follow ups}}",
     "roleOwner": "Owner",
     "roleAdmin": "Admin",
     "roleAgent": "Agent",
@@ -51,7 +51,7 @@
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
-    "tasks": "Tasks",
+    "tasks": "Follow ups",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
@@ -334,7 +334,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
+      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account.",
+      "noConversationForContact": "No conversation found for this contact yet."
     },
     "conversationList": {
       "searchPlaceholder": "Search conversations...",
@@ -370,7 +371,7 @@
       "statusPending": "Pending",
       "statusClosed": "Closed",
       "assign": "Assign",
-      "addTask": "Add task",
+      "addTask": "Add follow up",
       "assigned": "Assigned",
       "unassign": "Unassign",
       "noTeammates": "No teammates available",
@@ -530,10 +531,10 @@
       "tagUpdateFailed": "Could not update contact tags.",
       "noDeals": "No deals",
       "addNotePlaceholder": "Add a note...",
-      "tasks": "Tasks",
-      "addTask": "Add task",
-      "noTasks": "No open tasks",
-      "taskCompleted": "Task completed"
+      "tasks": "Follow ups",
+      "addTask": "Add follow up",
+      "noTasks": "No open follow ups",
+      "taskCompleted": "Follow up completed"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -3063,13 +3064,13 @@
   },
   "Tasks": {
     "page": {
-      "title": "Task Manager",
+      "title": "Follow ups",
       "subtitle": "Schedule follow-ups, message reminders, and team to-dos by time.",
-      "newTask": "New Task",
+      "newTask": "New Follow up",
       "retry": "Try again"
     },
-    "loadFailed": "Couldn't load tasks.",
-    "readOnlyHint": "Read-only — your role can't update tasks",
+    "loadFailed": "Couldn't load follow ups.",
+    "readOnlyHint": "Read-only — your role can't update follow ups",
     "quickAdd": {
       "placeholder": "Follow up with someone, message someone...",
       "addButton": "Add"
@@ -3092,7 +3093,7 @@
       "completed": "Completed ({count})"
     },
     "filters": {
-      "searchPlaceholder": "Search tasks, notes, or contacts...",
+      "searchPlaceholder": "Search follow ups, types, or contacts...",
       "allTypes": "All types",
       "allPriorities": "All priorities",
       "everyone": "Everyone",
@@ -3124,37 +3125,48 @@
     },
     "actions": {
       "markComplete": "Mark as completed",
-      "reopen": "Reopen task",
+      "reopen": "Reopen follow up",
       "reschedule": "Reschedule",
-      "edit": "Edit task",
-      "delete": "Delete task",
-      "completedToast": "Task marked completed",
-      "reopenedToast": "Task reopened",
-      "rescheduledToast": "Task rescheduled",
-      "deletedToast": "Task deleted",
-      "updateFailed": "Couldn't update task",
-      "deleteFailed": "Couldn't delete task"
+      "edit": "Edit follow up",
+      "delete": "Delete follow up",
+      "completedToast": "Follow up marked completed",
+      "reopenedToast": "Follow up reopened",
+      "rescheduledToast": "Follow up rescheduled",
+      "deletedToast": "Follow up deleted",
+      "updateFailed": "Couldn't update follow up",
+      "deleteFailed": "Couldn't delete follow up",
+      "openChatWithMessage": "Open chat with {name}",
+      "scheduleMessage": "Schedule message"
     },
     "empty": {
-      "noTasks": "No tasks yet",
+      "noTasks": "No follow ups yet",
       "noTasksHint": "Create time-based reminders to follow up or message someone on schedule.",
-      "noMatches": "No tasks match your filters",
+      "noMatches": "No follow ups match your filters",
       "noMatchesHint": "Try switching tabs or clearing your search and filters.",
-      "noDone": "No completed tasks yet",
-      "noDoneHint": "Tasks you check off will show up here."
+      "noDone": "No completed follow ups yet",
+      "noDoneHint": "Follow ups you check off will show up here."
     },
     "deleteDialog": {
-      "title": "Delete task?",
+      "title": "Delete follow up?",
       "description": "This will permanently remove \"{title}\"."
     },
     "form": {
-      "createTitle": "New Task",
-      "editTitle": "Edit Task",
+      "createTitle": "New Follow up",
+      "editTitle": "Edit Follow up",
       "subtitle": "Set a time-based reminder for a follow-up, message, call, or to-do.",
       "typeLabel": "Task type",
+      "followUpTypeLabel": "Follow up type",
       "suggestionsLabel": "Suggestions",
-      "titleLabel": "Task",
-      "titlePlaceholder": "e.g., Follow up for taxi",
+      "addCustomSuggestion": "Add custom",
+      "customSuggestionPlaceholder": "Type a custom follow up message...",
+      "saveCustomSuggestion": "Add",
+      "customSuggestionRequired": "Please enter a custom suggestion",
+      "customSuggestionAdded": "Custom suggestion saved",
+      "removeCustomSuggestion": "Remove \"{suggestion}\"",
+      "scrollSuggestionsLeft": "Scroll suggestions left",
+      "scrollSuggestionsRight": "Scroll suggestions right",
+      "titleLabel": "Follow up message",
+      "titlePlaceholder": "e.g., Hello, aap kal aa re ho na?",
       "placeholders": {
         "follow_up": "e.g., Follow up with Priya on proposal",
         "message": "e.g., Message Rahul with onboarding details",
@@ -3183,13 +3195,13 @@
       "descriptionLabel": "Notes (optional)",
       "descriptionPlaceholder": "Add context, talking points, or reminder details...",
       "cancel": "Cancel",
-      "createButton": "Create task",
+      "createButton": "Create follow up",
       "saveChanges": "Save changes",
-      "titleRequired": "Please enter a task title",
+      "titleRequired": "Please enter a follow up message",
       "dueAtRequired": "Please pick a valid due date and time",
-      "created": "Task created",
-      "updated": "Task updated",
-      "saveFailed": "Couldn't save task"
+      "created": "Follow up created",
+      "updated": "Follow up updated",
+      "saveFailed": "Couldn't save follow up"
     },
     "push": {
       "activeBadge": "Push reminders on",

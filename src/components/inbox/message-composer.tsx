@@ -126,6 +126,8 @@ interface MessageComposerProps {
   onOpenTemplates: () => void;
   replyTo?: ReplyDraft | null;
   onClearReply?: () => void;
+  draftText?: string | null;
+  draftKey?: number;
 }
 
 function formatDuration(seconds: number): string {
@@ -150,6 +152,8 @@ export function MessageComposer({
   onOpenTemplates,
   replyTo,
   onClearReply,
+  draftText = null,
+  draftKey = 0,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tScheduled = useTranslations("Inbox.scheduled");
@@ -255,6 +259,21 @@ export function MessageComposer({
     // Max 4 lines (~96px)
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, []);
+
+  const appliedDraftKeyRef = useRef<number>(0);
+  useEffect(() => {
+    if (!draftText || !draftKey || appliedDraftKeyRef.current === draftKey) return;
+    appliedDraftKeyRef.current = draftKey;
+    setText(draftText);
+    requestAnimationFrame(() => {
+      adjustHeight();
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }, [draftText, draftKey, adjustHeight]);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();

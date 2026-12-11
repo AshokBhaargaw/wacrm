@@ -54,6 +54,15 @@ function InboxPageInner() {
    * automatically instead of showing the empty center panel.
    */
   const deepLinkConvId = searchParams.get("c");
+  const deepLinkContactId = searchParams.get("contact");
+  const deepLinkDraft = searchParams.get("draft");
+
+  const [pendingDraft, setPendingDraft] = useState<{
+    conversationId: string;
+    text: string;
+    key: number;
+  } | null>(null);
+  const draftNonceRef = useRef(0);
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversation, setActiveConversation] =
@@ -462,9 +471,45 @@ function InboxPageInner() {
             );
           }
         }
+      } else if (deepLinkContactId) {
+        const contactLinkToken = `contact:${deepLinkContactId}:${deepLinkDraft ?? ""}`;
+        if (autoSelectedForDeepLinkRef.current !== contactLinkToken) {
+          autoSelectedForDeepLinkRef.current = contactLinkToken;
+          const match = loaded.find(
+            (c) =>
+              c.contact_id === deepLinkContactId ||
+              c.contact?.id === deepLinkContactId,
+          );
+          if (match) {
+            if (activeConversation?.id !== match.id) {
+              setActiveConversation(match);
+              setActiveContact(match.contact ?? null);
+              setMessages([]);
+              if (match.unread_count > 0) {
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    c.id === match.id ? { ...c, unread_count: 0 } : c,
+                  ),
+                );
+              }
+            }
+            if (deepLinkDraft) {
+              draftNonceRef.current += 1;
+              setPendingDraft({
+                conversationId: match.id,
+                text: deepLinkDraft,
+                key: draftNonceRef.current,
+              });
+            }
+            autoSelectedForDeepLinkRef.current = match.id;
+            router.replace(`/inbox?c=${match.id}`, { scroll: false });
+          } else {
+            toast.error(t("noConversationForContact"));
+          }
+        }
       }
     },
-    [deepLinkConvId, activeConversation?.id]
+    [deepLinkConvId, deepLinkContactId, deepLinkDraft, activeConversation?.id, router, t]
   );
 
   const handleSelectConversation = useCallback(
@@ -477,6 +522,7 @@ function InboxPageInner() {
       setActiveConversation(conv);
       setActiveContact(conv.contact ?? null);
       setMessages([]);
+      setPendingDraft(null);
       // Optimistically clear the unread badge for this conv. The
       // server-side reset is fired by the unread-reset effect inside
       // MessageThread (which reads activeConversation.unread_count, not
@@ -516,6 +562,7 @@ function InboxPageInner() {
     setActiveConversation(null);
     setActiveContact(null);
     setMessages([]);
+    setPendingDraft(null);
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
@@ -651,6 +698,16 @@ function InboxPageInner() {
             onRefresh={handleManualRefresh}
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
+            draftText={
+              pendingDraft?.conversationId === activeConversation?.id
+                ? pendingDraft?.text ?? null
+                : null
+            }
+            draftKey={
+              pendingDraft?.conversationId === activeConversation?.id
+                ? pendingDraft?.key ?? 0
+                : 0
+            }
           />
         </div>
 
@@ -660,7 +717,10 @@ function InboxPageInner() {
             toggle — which is itself desktop-only — never affects it. */}
         {contactPanelOpen && panelFits && (
           <div className="hidden lg:block">
-            <ContactSidebar contact={activeContact} />
+            <ContactSidebar
+              contact={activeContact}
+              conversationId={activeConversation?.id ?? null}
+            />
           </div>
         )}
       </div>

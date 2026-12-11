@@ -23,7 +23,7 @@
     "inbox": "인박스",
     "notifications": "알림",
     "contacts": "연락처",
-    "tasks": "작업",
+    "tasks": "팔로우업",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
@@ -33,7 +33,7 @@
     "beta": "베타",
     "unreadConversations": "읽지 않은 대화 {count}건",
     "unreadNotifications": "읽지 않은 알림 {count}건",
-    "dueTasks": "예정된 작업 {count}건",
+    "dueTasks": "예정된 팔로우업 {count}건",
     "roleOwner": "소유자",
     "roleAdmin": "관리자",
     "roleAgent": "상담원",
@@ -51,7 +51,7 @@
     "inbox": "인박스",
     "notifications": "알림",
     "contacts": "연락처",
-    "tasks": "작업",
+    "tasks": "팔로우업",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
     "automations": "자동화",
@@ -334,7 +334,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요."
+      "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요.",
+      "noConversationForContact": "이 연락처와의 대화가 아직 없습니다."
     },
     "conversationList": {
       "searchPlaceholder": "대화 검색...",
@@ -370,7 +371,7 @@
       "statusPending": "대기 중",
       "statusClosed": "닫힘",
       "assign": "담당자 지정",
-      "addTask": "작업 추가",
+      "addTask": "팔로우업 추가",
       "assigned": "담당자 지정됨",
       "unassign": "담당자 해제",
       "noTeammates": "지정 가능한 팀원이 없습니다",
@@ -530,10 +531,10 @@
       "tagUpdateFailed": "연락처 태그를 업데이트하지 못했습니다.",
       "noDeals": "딜 없음",
       "addNotePlaceholder": "메모 추가...",
-      "tasks": "작업",
-      "addTask": "작업 추가",
-      "noTasks": "예정된 작업 없음",
-      "taskCompleted": "작업이 완료되었습니다"
+      "tasks": "팔로우업",
+      "addTask": "팔로우업 추가",
+      "noTasks": "예정된 팔로우업 없음",
+      "taskCompleted": "팔로우업이 완료되었습니다"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -3063,13 +3064,13 @@
   },
   "Tasks": {
     "page": {
-      "title": "작업 관리자",
+      "title": "팔로우업",
       "subtitle": "시간 기준으로 후속 조치, 메시지 알림 및 팀 할 일을 예약하세요.",
-      "newTask": "새 작업",
+      "newTask": "새 팔로우업",
       "retry": "다시 시도"
     },
-    "loadFailed": "작업을 불러오지 못했습니다.",
-    "readOnlyHint": "읽기 전용 — 현재 역할로는 작업을 수정할 수 없습니다",
+    "loadFailed": "팔로우업을 불러오지 못했습니다.",
+    "readOnlyHint": "읽기 전용 — 현재 역할로는 팔로우업을 수정할 수 없습니다",
     "quickAdd": {
       "placeholder": "후속 연락하기, 누군가에게 메시지 보내기...",
       "addButton": "추가"
@@ -3092,7 +3093,7 @@
       "completed": "완료됨 ({count})"
     },
     "filters": {
-      "searchPlaceholder": "작업, 메모 또는 연락처 검색...",
+      "searchPlaceholder": "팔로우업, 유형 또는 연락처 검색...",
       "allTypes": "모든 유형",
       "allPriorities": "모든 우선순위",
       "everyone": "모든 사람",
@@ -3124,37 +3125,48 @@
     },
     "actions": {
       "markComplete": "완료로 표시",
-      "reopen": "작업 다시 열기",
+      "reopen": "팔로우업 다시 열기",
       "reschedule": "일정 변경",
-      "edit": "작업 수정",
-      "delete": "작업 삭제",
-      "completedToast": "작업이 완료되었습니다",
-      "reopenedToast": "작업이 다시 열렸습니다",
-      "rescheduledToast": "작업 일정이 변경되었습니다",
-      "deletedToast": "작업이 삭제되었습니다",
-      "updateFailed": "작업을 업데이트하지 못했습니다",
-      "deleteFailed": "작업을 삭제하지 못했습니다"
+      "edit": "팔로우업 수정",
+      "delete": "팔로우업 삭제",
+      "completedToast": "팔로우업이 완료되었습니다",
+      "reopenedToast": "팔로우업이 다시 열렸습니다",
+      "rescheduledToast": "팔로우업 일정이 변경되었습니다",
+      "deletedToast": "팔로우업이 삭제되었습니다",
+      "updateFailed": "팔로우업을 업데이트하지 못했습니다",
+      "deleteFailed": "팔로우업을 삭제하지 못했습니다",
+      "openChatWithMessage": "{name}님과의 채팅 열기",
+      "scheduleMessage": "메시지 예약"
     },
     "empty": {
-      "noTasks": "아직 작업이 없습니다",
+      "noTasks": "아직 팔로우업이 없습니다",
       "noTasksHint": "후속 조치나 메시지 전송을 놓치지 않도록 시간 기반 알림을 만드세요.",
-      "noMatches": "필터와 일치하는 작업이 없습니다",
+      "noMatches": "필터와 일치하는 팔로우업이 없습니다",
       "noMatchesHint": "탭을 전환하거나 검색어와 필터를 지워 보세요.",
-      "noDone": "완료된 작업이 아직 없습니다",
-      "noDoneHint": "완료 표시한 작업이 여기에 표시됩니다."
+      "noDone": "완료된 팔로우업이 아직 없습니다",
+      "noDoneHint": "완료 표시한 팔로우업이 여기에 표시됩니다."
     },
     "deleteDialog": {
-      "title": "작업을 삭제할까요?",
-      "description": "\"{title}\" 작업이 영구적으로 삭제됩니다."
+      "title": "팔로우업을 삭제할까요?",
+      "description": "\"{title}\" 항목이 영구적으로 삭제됩니다."
     },
     "form": {
-      "createTitle": "새 작업",
-      "editTitle": "작업 수정",
+      "createTitle": "새 팔로우업",
+      "editTitle": "팔로우업 수정",
       "subtitle": "후속 조치, 메시지, 전화 또는 할 일에 대한 시간 기반 알림을 설정하세요.",
       "typeLabel": "작업 유형",
+      "followUpTypeLabel": "팔로우업 유형",
       "suggestionsLabel": "추천 항목",
-      "titleLabel": "작업",
-      "titlePlaceholder": "예: Follow up for taxi",
+      "addCustomSuggestion": "직접 추가",
+      "customSuggestionPlaceholder": "사용자 지정 팔로우업 메시지 입력...",
+      "saveCustomSuggestion": "추가",
+      "customSuggestionRequired": "사용자 지정 추천 문구를 입력하세요",
+      "customSuggestionAdded": "사용자 지정 추천이 저장되었습니다",
+      "removeCustomSuggestion": "\"{suggestion}\" 삭제",
+      "scrollSuggestionsLeft": "추천 왼쪽으로 스크롤",
+      "scrollSuggestionsRight": "추천 오른쪽으로 스크롤",
+      "titleLabel": "팔로우업 메시지",
+      "titlePlaceholder": "예: Hello, aap kal aa re ho na?",
       "placeholders": {
         "follow_up": "예: 제안서 관련 Priya 후속 연락",
         "message": "예: 온보딩 안내 메시지 Rahul에게 보내기",
@@ -3183,13 +3195,13 @@
       "descriptionLabel": "메모 (선택)",
       "descriptionPlaceholder": "배경 정보, 주요 내용 또는 알림 세부 사항을 입력하세요...",
       "cancel": "취소",
-      "createButton": "작업 만들기",
+      "createButton": "팔로우업 만들기",
       "saveChanges": "변경 사항 저장",
-      "titleRequired": "작업 제목을 입력하세요",
+      "titleRequired": "팔로우업 메시지를 입력하세요",
       "dueAtRequired": "유효한 마감 날짜와 시간을 선택하세요",
-      "created": "작업이 생성되었습니다",
-      "updated": "작업이 업데이트되었습니다",
-      "saveFailed": "작업을 저장하지 못했습니다"
+      "created": "팔로우업이 생성되었습니다",
+      "updated": "팔로우업이 업데이트되었습니다",
+      "saveFailed": "팔로우업을 저장하지 못했습니다"
     },
     "push": {
       "activeBadge": "푸시 알림 켜짐",

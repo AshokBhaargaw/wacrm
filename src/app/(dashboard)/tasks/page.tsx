@@ -24,7 +24,8 @@ import {
   type QuickDuePreset,
   type TaskTabFilter,
 } from "@/lib/tasks/time";
-import { TASK_SUGGESTIONS } from "@/lib/tasks/suggestions";
+import { FollowUpSuggestions } from "@/components/tasks/follow-up-suggestions";
+import { FollowUpTypeSelector } from "@/components/tasks/follow-up-type-selector";
 import type { Task } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,12 @@ import {
 } from "@/components/ui/dialog";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { TaskRow } from "@/components/tasks/task-row";
+import { ScheduleMessageDialog } from "@/components/inbox/schedule-message-dialog";
+import {
+  scheduleFollowUpAtDueTime,
+  scheduleTextMessage,
+  type ConversationSessionTarget,
+} from "@/lib/whatsapp/schedule-client";
 import { Bell, BellRing, CheckSquare, Loader2, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -66,6 +73,8 @@ const serverPermission = (): BrowserNotifyPermission => "unsupported";
 
 export default function TasksPage() {
   const t = useTranslations("Tasks");
+  const tScheduled = useTranslations("Inbox.scheduled");
+  const tInboxPage = useTranslations("Inbox.page");
   const { accountId } = useAuth();
   const canEdit = useCan("send-messages");
   const notifyEnabled = useBrowserNotifyPref();
@@ -87,6 +96,7 @@ export default function TasksPage() {
   // Inline quick-add form state
   const quickTitleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
+  const [followUpType, setFollowUpType] = useState("");
   const [dueDate, setDueDate] = useState(
     () => toLocalDateTimeInputs(computeQuickDueDate("1h")).date,
   );
@@ -96,8 +106,12 @@ export default function TasksPage() {
   const [selectedPreset, setSelectedPreset] = useState<QuickDuePreset | null>("1h");
   const [creating, setCreating] = useState(false);
 
-  // Edit & delete dialogs
+  // Edit, schedule & delete dialogs
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [schedulingState, setSchedulingState] = useState<{
+    task: Task;
+    target: ConversationSessionTarget;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(new Set());
@@ -265,6 +279,7 @@ export default function TasksPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: trimmed,
+          description: followUpType.trim() || null,
           task_type: "follow_up",
           due_at: dueAtIso,
         }),
@@ -281,6 +296,7 @@ export default function TasksPage() {
 
       handleSaved(json.task);
       setTitle("");
+      setFollowUpType("");
       const nextDefault = toLocalDateTimeInputs(computeQuickDueDate("1h"));
       setDueDate(nextDefault.date);
       setDueTime(nextDefault.time);
@@ -354,6 +370,54 @@ export default function TasksPage() {
       }
     },
     [handleSaved, setTaskBusy, t],
+  );
+
+  const handleOpenScheduleMessage = useCallback(
+    async (task: Task) => {
+      if (!task.contact_id) return;
+      setTaskBusy(task.id, true);
+      try {
+        const res = await scheduleFollowUpAtDueTime({
+          supabase: createClient(),
+          task,
+          contactId: task.contact_id,
+        });
+        if (res.status === "no_conversation") {
+          toast.error(tInboxPage("noConversationForContact"));
+          return;
+        }
+        if (res.status === "error") {
+          toast.error(tScheduled("scheduleFailed", { reason: res.reason }));
+          return;
+        }
+        if (res.status === "needs_future_time") {
+          setSchedulingState({ task, target: res.target });
+          return;
+        }
+        toast.success(tScheduled("scheduledToast"));
+      } finally {
+        setTaskBusy(task.id, false);
+      }
+    },
+    [setTaskBusy, tInboxPage, tScheduled],
+  );
+
+  const handleConfirmScheduleMessage = useCallback(
+    async (scheduledAtIso: string) => {
+      if (!schedulingState) return false;
+      const result = await scheduleTextMessage({
+        conversationId: schedulingState.target.conversationId,
+        text: schedulingState.task.title,
+        scheduledAtIso,
+      });
+      if (!result.ok) {
+        toast.error(tScheduled("scheduleFailed", { reason: result.reason }));
+        return false;
+      }
+      toast.success(tScheduled("scheduledToast"));
+      return true;
+    },
+    [schedulingState, tScheduled],
   );
 
   const confirmDelete = useCallback(async () => {
@@ -437,7 +501,7 @@ export default function TasksPage() {
       {canEdit && (
         <form
           onSubmit={handleQuickAdd}
-          className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs"
+          className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs"
         >
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
@@ -482,29 +546,23 @@ export default function TasksPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {TASK_SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => {
-                    setTitle(suggestion);
-                    quickTitleRef.current?.focus();
-                  }}
-                  className={cn(
-                    "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
-                    title.trim() === suggestion
-                      ? "border-primary/40 bg-primary/15 text-primary"
-                      : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
+          <FollowUpSuggestions
+            value={title}
+            onSelect={(suggestion) => {
+              setTitle(suggestion);
+              quickTitleRef.current?.focus();
+            }}
+          />
 
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:items-center sm:justify-between">
+            <FollowUpTypeSelector
+              value={followUpType}
+              onChange={setFollowUpType}
+              showLabel={false}
+              className="sm:flex-1"
+            />
+
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               {QUICK_PRESETS.map((preset) => (
                 <button
                   key={preset}
@@ -620,6 +678,7 @@ export default function TasksPage() {
               highlighted={highlightedTaskId === task.id}
               onToggleComplete={handleToggleComplete}
               onSnooze1h={handleSnooze1h}
+              onScheduleMessage={handleOpenScheduleMessage}
               onEdit={setEditingTask}
               onDelete={setDeleteTarget}
             />
@@ -635,6 +694,18 @@ export default function TasksPage() {
         }}
         task={editingTask}
         onSaved={handleSaved}
+      />
+
+      {/* Schedule follow-up message dialog */}
+      <ScheduleMessageDialog
+        open={!!schedulingState}
+        onOpenChange={(open) => {
+          if (!open) setSchedulingState(null);
+        }}
+        previewText={schedulingState?.task.title ?? ""}
+        initialScheduledAt={schedulingState?.task.due_at ?? null}
+        sessionExpiresAt={schedulingState?.target.sessionExpiresAt ?? null}
+        onConfirm={handleConfirmScheduleMessage}
       />
 
       {/* Delete confirmation */}

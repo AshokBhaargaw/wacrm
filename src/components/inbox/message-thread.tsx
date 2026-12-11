@@ -133,6 +133,8 @@ interface MessageThreadProps {
    */
   contactPanelOpen?: boolean;
   onToggleContactPanel?: () => void;
+  draftText?: string | null;
+  draftKey?: number;
 }
 
 function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslations>, locale: string): string {
@@ -192,6 +194,8 @@ export function MessageThread({
   onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
+  draftText = null,
+  draftKey = 0,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const locale = useLocale();
@@ -1715,6 +1719,7 @@ export function MessageThread({
 
       {/* Queued scheduled messages for this conversation */}
       <ScheduledMessagesBar
+        key={conversation.id}
         items={scheduledMessages}
         busyIds={busyScheduledIds}
         onSendNow={handleSendScheduledNow}
@@ -1734,6 +1739,8 @@ export function MessageThread({
         onOpenTemplates={handleOpenTemplates}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
+        draftText={draftText}
+        draftKey={draftKey}
       />
 
       <TemplatePicker

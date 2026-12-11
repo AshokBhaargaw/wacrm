@@ -7,7 +7,8 @@ import {
   toLocalDateTimeInputs,
   type QuickDuePreset,
 } from "@/lib/tasks/time";
-import { TASK_SUGGESTIONS } from "@/lib/tasks/suggestions";
+import { FollowUpSuggestions } from "@/components/tasks/follow-up-suggestions";
+import { FollowUpTypeSelector } from "@/components/tasks/follow-up-type-selector";
 import type { Contact, Task } from "@/types";
 import {
   Dialog,
@@ -53,6 +54,7 @@ export function TaskFormDialog({
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState("");
+  const [followUpType, setFollowUpType] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [dueTime, setDueTime] = useState("");
   const [activePreset, setActivePreset] = useState<QuickDuePreset | null>("1h");
@@ -62,12 +64,14 @@ export function TaskFormDialog({
     if (!open) return;
     if (task) {
       setTitle(task.title);
+      setFollowUpType(task.description ?? "");
       const local = toLocalDateTimeInputs(task.due_at);
       setDueDate(local.date);
       setDueTime(local.time);
       setActivePreset(null);
     } else {
       setTitle("");
+      setFollowUpType("");
       const local = toLocalDateTimeInputs(computeQuickDueDate("1h"));
       setDueDate(local.date);
       setDueTime(local.time);
@@ -106,13 +110,16 @@ export function TaskFormDialog({
     try {
       const url = task ? `/api/tasks/${task.id}` : "/api/tasks";
       const method = task ? "PATCH" : "POST";
+      const trimmedFollowUpType = followUpType.trim() || null;
       const payload: Record<string, unknown> = task
         ? {
             title: trimmedTitle,
+            description: trimmedFollowUpType,
             due_at: dueAtIso,
           }
         : {
             title: trimmedTitle,
+            description: trimmedFollowUpType,
             task_type: "follow_up",
             priority: "medium",
             due_at: dueAtIso,
@@ -164,7 +171,7 @@ export function TaskFormDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
           {linkedContactLabel && (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               <User className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -175,7 +182,7 @@ export function TaskFormDialog({
             </div>
           )}
 
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="task-form-title">{t("form.titleLabel")}</Label>
             <Input
               ref={titleInputRef}
@@ -186,28 +193,13 @@ export function TaskFormDialog({
               maxLength={200}
               required
             />
+            <FollowUpSuggestions value={title} onSelect={applySuggestion} />
           </div>
 
-          <div className="space-y-1.5">
-            <Label>{t("form.suggestionsLabel")}</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {TASK_SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => applySuggestion(suggestion)}
-                  className={cn(
-                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                    title.trim() === suggestion
-                      ? "border-primary/50 bg-primary/15 text-primary"
-                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </div>
+          <FollowUpTypeSelector
+            value={followUpType}
+            onChange={setFollowUpType}
+          />
 
           <div className="space-y-2">
             <Label>{t("form.dueLabel")}</Label>

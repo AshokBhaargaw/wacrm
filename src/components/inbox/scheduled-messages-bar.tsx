@@ -52,7 +52,7 @@ export function ScheduledMessagesBar({
   const tGate = useTranslations("GatedButton");
   const locale = useLocale();
   const canSend = useCan("send-messages");
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   if (items.length === 0) return null;
 

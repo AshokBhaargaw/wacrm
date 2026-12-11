@@ -13,6 +13,8 @@ import {
   Check,
   CheckSquare,
   Clock,
+  CalendarClock,
+  Loader2,
   Tag as TagIcon,
   DollarSign,
   StickyNote,
@@ -20,7 +22,13 @@ import {
   X,
 } from "lucide-react";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
+import { ScheduleMessageDialog } from "@/components/inbox/schedule-message-dialog";
 import { getTaskBucket } from "@/lib/tasks/time";
+import {
+  scheduleFollowUpAtDueTime,
+  scheduleTextMessage,
+  type ConversationSessionTarget,
+} from "@/lib/whatsapp/schedule-client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,11 +49,17 @@ import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  conversationId?: string | null;
 }
 
-export function ContactSidebar({ contact }: ContactSidebarProps) {
+export function ContactSidebar({
+  contact,
+  conversationId = null,
+}: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const tTasks = useTranslations("Tasks");
+  const tScheduled = useTranslations("Inbox.scheduled");
+  const tInboxPage = useTranslations("Inbox.page");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
 
@@ -58,6 +72,11 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [resolvingScheduleId, setResolvingScheduleId] = useState<string | null>(null);
+  const [schedulingState, setSchedulingState] = useState<{
+    task: Task;
+    target: ConversationSessionTarget;
+  } | null>(null);
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [savingTags, setSavingTags] = useState(false);
@@ -162,6 +181,55 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
       }
     },
     [tSidebar, tTasks],
+  );
+
+  const openScheduleForTask = useCallback(
+    async (task: Task) => {
+      if (!contact?.id) return;
+      setResolvingScheduleId(task.id);
+      try {
+        const res = await scheduleFollowUpAtDueTime({
+          supabase: createClient(),
+          task,
+          contactId: contact.id,
+          knownConversationId: conversationId,
+        });
+        if (res.status === "no_conversation") {
+          toast.error(tInboxPage("noConversationForContact"));
+          return;
+        }
+        if (res.status === "error") {
+          toast.error(tScheduled("scheduleFailed", { reason: res.reason }));
+          return;
+        }
+        if (res.status === "needs_future_time") {
+          setSchedulingState({ task, target: res.target });
+          return;
+        }
+        toast.success(tScheduled("scheduledToast"));
+      } finally {
+        setResolvingScheduleId(null);
+      }
+    },
+    [contact?.id, conversationId, tInboxPage, tScheduled],
+  );
+
+  const handleConfirmScheduleTask = useCallback(
+    async (scheduledAtIso: string) => {
+      if (!schedulingState) return false;
+      const result = await scheduleTextMessage({
+        conversationId: schedulingState.target.conversationId,
+        text: schedulingState.task.title,
+        scheduledAtIso,
+      });
+      if (!result.ok) {
+        toast.error(tScheduled("scheduleFailed", { reason: result.reason }));
+        return false;
+      }
+      toast.success(tScheduled("scheduledToast"));
+      return true;
+    },
+    [schedulingState, tScheduled],
   );
 
   const handleToggleTag = useCallback(async (tagId: string) => {
@@ -420,36 +488,60 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                         title={tTasks("actions.markComplete")}
                         className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 bg-background transition-colors hover:border-primary disabled:opacity-50"
                       />
-                      <button
-                        type="button"
-                        disabled={!canManageContactTags}
-                        onClick={() => {
-                          setEditingTask(task);
-                          setTaskDialogOpen(true);
-                        }}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="truncate text-xs font-medium text-foreground">
-                          {task.title}
-                        </p>
-                        <p
-                          className={cn(
-                            "mt-0.5 flex items-center gap-1 text-[10px]",
-                            isOverdue
-                              ? "font-medium text-destructive"
-                              : isToday
-                                ? "font-medium text-amber-600 dark:text-amber-400"
-                                : "text-muted-foreground",
-                          )}
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          disabled={!canManageContactTags}
+                          onClick={() => {
+                            setEditingTask(task);
+                            setTaskDialogOpen(true);
+                          }}
+                          className="w-full min-w-0 text-left"
                         >
-                          <Clock className="h-2.5 w-2.5 shrink-0" />
-                          <span>
-                            {format(new Date(task.due_at), "PPp", {
-                              locale: dateLocale,
-                            })}
-                          </span>
-                        </p>
-                      </button>
+                          <p className="truncate text-xs font-medium text-foreground">
+                            {task.title}
+                          </p>
+                          {task.description && (
+                            <p className="truncate text-[10px] text-muted-foreground">
+                              {task.description}
+                            </p>
+                          )}
+                          <p
+                            className={cn(
+                              "mt-0.5 flex items-center gap-1 text-[10px]",
+                              isOverdue
+                                ? "font-medium text-destructive"
+                                : isToday
+                                  ? "font-medium text-amber-600 dark:text-amber-400"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            <Clock className="h-2.5 w-2.5 shrink-0" />
+                            <span>
+                              {format(new Date(task.due_at), "PPp", {
+                                locale: dateLocale,
+                              })}
+                            </span>
+                          </p>
+                        </button>
+
+                        {canManageContactTags && (
+                          <button
+                            type="button"
+                            disabled={resolvingScheduleId === task.id}
+                            onClick={() => void openScheduleForTask(task)}
+                            style={{ cursor: resolvingScheduleId === task.id ? "default" : "pointer" }}
+                            className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-border bg-background/70 px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:opacity-50"
+                          >
+                            {resolvingScheduleId === task.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <CalendarClock className="h-3 w-3 text-primary" />
+                            )}
+                            {tTasks("actions.scheduleMessage")}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -567,6 +659,17 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             return next.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
           });
         }}
+      />
+
+      <ScheduleMessageDialog
+        open={!!schedulingState}
+        onOpenChange={(open) => {
+          if (!open) setSchedulingState(null);
+        }}
+        previewText={schedulingState?.task.title ?? ""}
+        initialScheduledAt={schedulingState?.task.due_at ?? null}
+        sessionExpiresAt={schedulingState?.target.sessionExpiresAt ?? null}
+        onConfirm={handleConfirmScheduleTask}
       />
     </div>
   );

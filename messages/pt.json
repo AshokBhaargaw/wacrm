@@ -23,7 +23,7 @@
     "inbox": "Caixa de entrada",
     "notifications": "Notificações",
     "contacts": "Contatos",
-    "tasks": "Tarefas",
+    "tasks": "Follow-ups",
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
     "automations": "Automações",
@@ -33,7 +33,7 @@
     "beta": "Beta",
     "unreadConversations": "{count} {count, plural, =1 {conversa não lida} other {conversas não lidas}}",
     "unreadNotifications": "{count} {count, plural, =1 {notificação não lida} other {notificações não lidas}}",
-    "dueTasks": "{count} {count, plural, =1 {tarefa pendente} other {tarefas pendentes}}",
+    "dueTasks": "{count} {count, plural, =1 {follow-up pendente} other {follow-ups pendentes}}",
     "roleOwner": "Proprietário",
     "roleAdmin": "Administrador",
     "roleAgent": "Agente",
@@ -51,7 +51,7 @@
     "inbox": "Caixa de entrada",
     "notifications": "Notificações",
     "contacts": "Contatos",
-    "tasks": "Tarefas",
+    "tasks": "Follow-ups",
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
     "automations": "Automações",
@@ -334,7 +334,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta."
+      "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta.",
+      "noConversationForContact": "Ainda não há conversa para este contato."
     },
     "conversationList": {
       "searchPlaceholder": "Buscar conversas...",
@@ -370,7 +371,7 @@
       "statusPending": "Pendente",
       "statusClosed": "Fechada",
       "assign": "Atribuir",
-      "addTask": "Adicionar tarefa",
+      "addTask": "Adicionar follow-up",
       "assigned": "Atribuída",
       "unassign": "Remover atribuição",
       "noTeammates": "Nenhum colega disponível",
@@ -530,10 +531,10 @@
       "tagUpdateFailed": "Não foi possível atualizar as tags do contato.",
       "noDeals": "Sem negócios",
       "addNotePlaceholder": "Adicionar uma nota...",
-      "tasks": "Tarefas",
-      "addTask": "Adicionar tarefa",
-      "noTasks": "Nenhuma tarefa pendente",
-      "taskCompleted": "Tarefa concluída"
+      "tasks": "Follow-ups",
+      "addTask": "Adicionar follow-up",
+      "noTasks": "Nenhum follow-up pendente",
+      "taskCompleted": "Follow-up concluído"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -3063,13 +3064,13 @@
   },
   "Tasks": {
     "page": {
-      "title": "Gerenciador de tarefas",
+      "title": "Follow-ups",
       "subtitle": "Agende acompanhamentos, lembretes de mensagens e pendências por horário.",
-      "newTask": "Nova tarefa",
+      "newTask": "Novo follow-up",
       "retry": "Tentar novamente"
     },
-    "loadFailed": "Não foi possível carregar as tarefas.",
-    "readOnlyHint": "Somente leitura — sua função não pode atualizar tarefas",
+    "loadFailed": "Não foi possível carregar os follow-ups.",
+    "readOnlyHint": "Somente leitura — sua função não pode atualizar follow-ups",
     "quickAdd": {
       "placeholder": "Fazer acompanhamento, enviar mensagem para alguém...",
       "addButton": "Adicionar"
@@ -3092,7 +3093,7 @@
       "completed": "Concluídas ({count})"
     },
     "filters": {
-      "searchPlaceholder": "Buscar tarefas, notas ou contatos...",
+      "searchPlaceholder": "Buscar follow-ups, tipos ou contatos...",
       "allTypes": "Todos os tipos",
       "allPriorities": "Todas as prioridades",
       "everyone": "Todos",
@@ -3124,37 +3125,48 @@
     },
     "actions": {
       "markComplete": "Marcar como concluída",
-      "reopen": "Reabrir tarefa",
+      "reopen": "Reabrir follow-up",
       "reschedule": "Reagendar",
-      "edit": "Editar tarefa",
-      "delete": "Excluir tarefa",
-      "completedToast": "Tarefa concluída",
-      "reopenedToast": "Tarefa reaberta",
-      "rescheduledToast": "Tarefa reagendada",
-      "deletedToast": "Tarefa excluída",
-      "updateFailed": "Não foi possível atualizar a tarefa",
-      "deleteFailed": "Não foi possível excluir a tarefa"
+      "edit": "Editar follow-up",
+      "delete": "Excluir follow-up",
+      "completedToast": "Follow-up concluído",
+      "reopenedToast": "Follow-up reaberto",
+      "rescheduledToast": "Follow-up reagendado",
+      "deletedToast": "Follow-up excluído",
+      "updateFailed": "Não foi possível atualizar o follow-up",
+      "deleteFailed": "Não foi possível excluir o follow-up",
+      "openChatWithMessage": "Abrir conversa com {name}",
+      "scheduleMessage": "Agendar mensagem"
     },
     "empty": {
-      "noTasks": "Nenhuma tarefa ainda",
+      "noTasks": "Nenhum follow-up ainda",
       "noTasksHint": "Crie lembretes por horário para fazer acompanhamento ou enviar mensagem a alguém no prazo.",
-      "noMatches": "Nenhuma tarefa corresponde aos filtros",
+      "noMatches": "Nenhum follow-up corresponde aos filtros",
       "noMatchesHint": "Tente trocar de aba ou limpar a busca e os filtros.",
-      "noDone": "Nenhuma tarefa concluída ainda",
-      "noDoneHint": "As tarefas concluídas aparecerão aqui."
+      "noDone": "Nenhum follow-up concluído ainda",
+      "noDoneHint": "Os follow-ups concluídos aparecerão aqui."
     },
     "deleteDialog": {
-      "title": "Excluir tarefa?",
+      "title": "Excluir follow-up?",
       "description": "Isso removerá permanentemente \"{title}\"."
     },
     "form": {
-      "createTitle": "Nova tarefa",
-      "editTitle": "Editar tarefa",
+      "createTitle": "Novo follow-up",
+      "editTitle": "Editar follow-up",
       "subtitle": "Defina um lembrete por horário para acompanhamento, mensagem, ligação ou pendência.",
       "typeLabel": "Tipo de tarefa",
+      "followUpTypeLabel": "Tipo de follow-up",
       "suggestionsLabel": "Sugestões",
-      "titleLabel": "Tarefa",
-      "titlePlaceholder": "ex., Follow up for taxi",
+      "addCustomSuggestion": "Adicionar personalizada",
+      "customSuggestionPlaceholder": "Digite uma mensagem de follow-up personalizada...",
+      "saveCustomSuggestion": "Adicionar",
+      "customSuggestionRequired": "Informe uma sugestão personalizada",
+      "customSuggestionAdded": "Sugestão personalizada salva",
+      "removeCustomSuggestion": "Remover \"{suggestion}\"",
+      "scrollSuggestionsLeft": "Rolar sugestões para a esquerda",
+      "scrollSuggestionsRight": "Rolar sugestões para a direita",
+      "titleLabel": "Mensagem de follow-up",
+      "titlePlaceholder": "ex., Hello, aap kal aa re ho na?",
       "placeholders": {
         "follow_up": "ex., Fazer acompanhamento com Priya sobre a proposta",
         "message": "ex., Enviar mensagem para Rahul com os detalhes",
@@ -3183,13 +3195,13 @@
       "descriptionLabel": "Notas (opcional)",
       "descriptionPlaceholder": "Adicione contexto, pontos principais ou detalhes do lembrete...",
       "cancel": "Cancelar",
-      "createButton": "Criar tarefa",
+      "createButton": "Criar follow-up",
       "saveChanges": "Salvar alterações",
-      "titleRequired": "Informe um título para a tarefa",
+      "titleRequired": "Informe uma mensagem de follow-up",
       "dueAtRequired": "Escolha uma data e hora válida",
-      "created": "Tarefa criada",
-      "updated": "Tarefa atualizada",
-      "saveFailed": "Não foi possível salvar a tarefa"
+      "created": "Follow-up criado",
+      "updated": "Follow-up atualizado",
+      "saveFailed": "Não foi possível salvar o follow-up"
     },
     "push": {
       "activeBadge": "Lembretes push ativos",
