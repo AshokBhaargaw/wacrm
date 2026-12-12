@@ -8,6 +8,8 @@ import {
   applyContactNamePrefix,
   hasUsableIdentity,
   identityDisplayName,
+  identityProfileLabel,
+  isUsableContactLabel,
   normalizeContactNamePrefix,
   resolveInboundIdentity,
   type WaContactPayload,
@@ -1497,15 +1499,24 @@ function contactIdentityPatch(
   // stored name already carries that prefix (or is currently blank), keep
   // the prefix intact instead of stripping it back to Meta's bare name
   // on the customer's second message.
-  const rawName = identity.name || identity.waUsername
+  const cleanPrefix = normalizeContactNamePrefix(newContactNamePrefix)
+  const existingName = typeof existing.name === 'string' ? existing.name : ''
+  const rawName = identityProfileLabel(identity, cleanPrefix)
   if (rawName) {
-    const cleanPrefix = normalizeContactNamePrefix(newContactNamePrefix)
-    const existingName = typeof existing.name === 'string' ? existing.name : ''
     const effectiveName =
       cleanPrefix && (!existingName || existingName.startsWith(cleanPrefix))
         ? applyContactNamePrefix(rawName, cleanPrefix)
         : rawName
     if (effectiveName !== existing.name) patch.name = effectiveName
+  } else if (
+    cleanPrefix &&
+    existingName &&
+    !isUsableContactLabel(existingName, cleanPrefix)
+  ) {
+    const repairedName = identityDisplayName(identity, cleanPrefix)
+    if (repairedName && repairedName !== existing.name) {
+      patch.name = repairedName
+    }
   }
 
   if (identity.waUserId && identity.waUserId !== existing.wa_user_id) {

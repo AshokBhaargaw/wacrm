@@ -150,8 +150,35 @@ export function normalizeContactNamePrefix(
 }
 
 /**
+ * True when `value` carries real distinguishing text (at least one Unicode
+ * letter or digit) and does not collapse to just the configured prefix
+ * (e.g. `"Z"` or `"Z Z"` when `cleanPrefix` is `"Z "`).
+ */
+export function isUsableContactLabel(
+  value: string | null | undefined,
+  prefix?: string | null
+): boolean {
+  const trimmed = value?.trim()
+  if (!trimmed) return false
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return false
+
+  const cleanPrefix = normalizeContactNamePrefix(prefix)
+  if (!cleanPrefix) return true
+
+  const prefixToken = cleanPrefix.trim().toLowerCase()
+  let remainder = trimmed
+  while (remainder.toLowerCase().startsWith(cleanPrefix.toLowerCase())) {
+    remainder = remainder.slice(cleanPrefix.length).trimStart()
+  }
+  if (!remainder) return false
+  if (remainder.toLowerCase() === prefixToken) return false
+  return /[\p{L}\p{N}]/u.test(remainder)
+}
+
+/**
  * Prepend `prefix` to `displayName` when both are non-empty, avoiding
- * double-prefixing if `displayName` already starts with `prefix`.
+ * double-prefixing if `displayName` already starts with `prefix` or
+ * equals the trimmed prefix itself.
  */
 export function applyContactNamePrefix(
   displayName: string,
@@ -160,7 +187,28 @@ export function applyContactNamePrefix(
   const cleanPrefix = normalizeContactNamePrefix(prefix)
   if (!cleanPrefix || !displayName) return displayName
   if (displayName.startsWith(cleanPrefix)) return displayName
+  if (displayName.trim().toLowerCase() === cleanPrefix.trim().toLowerCase()) {
+    return displayName
+  }
   return `${cleanPrefix}${displayName}`
+}
+
+/**
+ * Best usable profile-supplied label (`name`, then `waUsername`) without
+ * falling back to phone/BSUID. Returns `''` when Meta supplied no usable
+ * label (e.g. empty, punctuation-only, or identical to the prefix).
+ */
+export function identityProfileLabel(
+  identity: Pick<WaIdentity, 'name' | 'waUsername'>,
+  prefix?: string | null
+): string {
+  const cleanPrefix = normalizeContactNamePrefix(prefix)
+  for (const candidate of [identity.name, identity.waUsername]) {
+    if (candidate && isUsableContactLabel(candidate, cleanPrefix)) {
+      return candidate
+    }
+  }
+  return ''
 }
 
 /**
@@ -169,19 +217,30 @@ export function applyContactNamePrefix(
  * username, then the phone, and only falls back to the BSUID — an
  * opaque string, but better than a blank row.
  *
+ * Skips profile names / usernames that are punctuation-only or equal to
+ * the configured prefix itself (avoiding names like `"Z Z"`), falling
+ * back to the phone number or BSUID instead.
+ *
  * When `prefix` is non-empty, prepends it to the resolved label.
  */
 export function identityDisplayName(
   identity: WaIdentity,
   prefix?: string | null
 ): string {
+  const cleanPrefix = normalizeContactNamePrefix(prefix)
+  const candidates = [
+    identity.name,
+    identity.waUsername,
+    identity.phone,
+    identity.waUserId,
+  ]
   const base =
-    identity.name ||
-    identity.waUsername ||
-    identity.phone ||
-    identity.waUserId ||
+    candidates.find((candidate): candidate is string =>
+      isUsableContactLabel(candidate, cleanPrefix)
+    ) ??
+    candidates.find((candidate): candidate is string => !!candidate) ??
     ''
-  return applyContactNamePrefix(base, prefix)
+  return applyContactNamePrefix(base, cleanPrefix)
 }
 
 /**

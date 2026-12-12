@@ -1368,4 +1368,44 @@ describe('inbound webhook: new contact name prefix', () => {
       name: 'WA - 15551230000',
     })
   })
+
+  it('falls back to prefixed phone instead of saving "Z Z" when profile name matches the prefix', async () => {
+    h.state.newContactNamePrefix = 'Z '
+    mockFindExistingContact.mockResolvedValue(null)
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '918485964805', profile: { name: 'Z' } }])
+
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.contactInserts[0]).toMatchObject({
+      phone: '918485964805',
+      name: 'Z 918485964805',
+    })
+  })
+
+  it('repairs an existing "Z Z" contact name to the prefixed phone number when no real name arrives', async () => {
+    h.state.newContactNamePrefix = 'Z '
+    mockFindExistingContact.mockResolvedValue({
+      id: 'contact-1',
+      name: 'Z Z',
+      phone: '918485964805',
+    })
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '918485964805', profile: { name: 'Z' } }])
+
+    expect(h.state.contactUpdates).toHaveLength(1)
+    expect(h.state.contactUpdates[0]).toMatchObject({ name: 'Z 918485964805' })
+  })
+
+  it('does not overwrite a prefixed phone contact with "Z Z" when Meta sends a prefix-only profile name', async () => {
+    h.state.newContactNamePrefix = 'Z '
+    mockFindExistingContact.mockResolvedValue({
+      id: 'contact-1',
+      name: 'Z 918485964805',
+      phone: '918485964805',
+    })
+
+    await runWebhook(TEXT_MESSAGE, [{ wa_id: '918485964805', profile: { name: 'Z' } }])
+
+    expect(h.state.contactUpdates).toHaveLength(0)
+  })
 })

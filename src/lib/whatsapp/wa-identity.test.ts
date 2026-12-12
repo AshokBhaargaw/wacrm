@@ -5,7 +5,9 @@ import {
   contactHandle,
   hasUsableIdentity,
   identityDisplayName,
+  identityProfileLabel,
   isBusinessScopedUserId,
+  isUsableContactLabel,
   normalizeContactNamePrefix,
   resolveContactSendTarget,
   resolveInboundIdentity,
@@ -237,6 +239,69 @@ describe('identityDisplayName', () => {
       )
     ).toBe('WA - Ada')
   })
+
+  it('skips prefix-only or punctuation-only profile names and falls back to phone', () => {
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '918485964805' },
+          { profile: { name: 'Z' }, wa_id: '918485964805' }
+        ),
+        'Z '
+      )
+    ).toBe('Z 918485964805')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '918485964805' },
+          { profile: { name: 'Z Z' }, wa_id: '918485964805' }
+        ),
+        'Z '
+      )
+    ).toBe('Z 918485964805')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '918485964805' },
+          { profile: { name: '...' }, wa_id: '918485964805' }
+        ),
+        'Z '
+      )
+    ).toBe('Z 918485964805')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '918485964805' },
+          { profile: { name: 'Z', username: 'anil99' }, wa_id: '918485964805' }
+        ),
+        'Z '
+      )
+    ).toBe('Z anil99')
+
+    // Legitimate names starting with Z and non-Latin names are preserved.
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '918485964805' },
+          { profile: { name: 'Zack' }, wa_id: '918485964805' }
+        ),
+        'Z '
+      )
+    ).toBe('Z Zack')
+
+    expect(
+      identityDisplayName(
+        resolveInboundIdentity(
+          { from: '918485964805' },
+          { profile: { name: 'नक्टी' }, wa_id: '918485964805' }
+        ),
+        'Z '
+      )
+    ).toBe('Z नक्टी')
+  })
 })
 
 describe('normalizeContactNamePrefix & applyContactNamePrefix', () => {
@@ -259,8 +324,12 @@ describe('normalizeContactNamePrefix & applyContactNamePrefix', () => {
     )
   })
 
-  it('does not prefix an empty display name', () => {
+  it('does not prefix an empty display name or double-prefix a bare prefix', () => {
     expect(applyContactNamePrefix('', 'WA - ')).toBe('')
+    expect(applyContactNamePrefix('Z', 'Z ')).toBe('Z')
+    expect(isUsableContactLabel('Z', 'Z ')).toBe(false)
+    expect(isUsableContactLabel('Z Anil', 'Z ')).toBe(true)
+    expect(identityProfileLabel({ name: 'Z', waUsername: null }, 'Z ')).toBe('')
   })
 })
 
