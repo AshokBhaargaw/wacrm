@@ -1,31 +1,17 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { processDueScheduledMessages } from '@/lib/whatsapp/scheduled-messages';
 
 /**
  * Drain due `scheduled_messages` rows whose `scheduled_at <= now()`.
- * Secured with `AUTOMATION_CRON_SECRET` via the `x-cron-secret` header,
+ * Secured with `x-cron-secret` (`AUTOMATION_CRON_SECRET`) or
+ * `Authorization: Bearer` (`CRON_SECRET` / `AUTOMATION_CRON_SECRET`),
  * matching `/api/automations/cron` and `/api/flows/cron`.
  */
 export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET;
-  if (!expected) {
-    return NextResponse.json(
-      { error: 'cron not configured' },
-      { status: 503 },
-    );
-  }
-
-  const supplied = request.headers.get('x-cron-secret') ?? '';
-  const suppliedBuf = Buffer.from(supplied);
-  const expectedBuf = Buffer.from(expected);
-  if (
-    suppliedBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(suppliedBuf, expectedBuf)
-  ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = authorizeCronRequest(request);
+  if (authError) return authError;
 
   try {
     const result = await processDueScheduledMessages(supabaseAdmin());
