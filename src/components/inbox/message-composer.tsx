@@ -121,6 +121,10 @@ interface MessageComposerProps {
     scheduledAtIso: string,
     replyToId?: string,
   ) => Promise<boolean | void>;
+  onSaveAsFollowUp?: (
+    text: string,
+    scheduledAtIso: string,
+  ) => Promise<boolean | void>;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
   onOpenTemplates: () => void;
@@ -147,6 +151,7 @@ export function MessageComposer({
   sessionExpiresAt,
   onSend,
   onSchedule,
+  onSaveAsFollowUp,
   onSendMedia,
   onSendInteractive,
   onOpenTemplates,
@@ -307,6 +312,24 @@ export function MessageComposer({
       return ok;
     },
     [text, onSchedule, sessionExpired, replyTo?.id, onClearReply],
+  );
+
+  const handleSaveAsFollowUp = useCallback(
+    async (scheduledAtIso: string) => {
+      const trimmed = text.trim();
+      if (!trimmed || !onSaveAsFollowUp) return false;
+
+      const ok = await onSaveAsFollowUp(trimmed, scheduledAtIso);
+      if (ok !== false) {
+        setText("");
+        if (textareaRef.current) {
+          textareaRef.current.style.height = "auto";
+        }
+        onClearReply?.();
+      }
+      return ok;
+    },
+    [text, onSaveAsFollowUp, onClearReply],
   );
 
   const handleKeyDown = useCallback(
@@ -917,7 +940,9 @@ export function MessageComposer({
           onOpenChange={setScheduleOpen}
           previewText={text.trim()}
           sessionExpiresAt={sessionExpiresAt}
+          warnAfter24h
           onConfirm={handleScheduleConfirm}
+          onSaveAsFollowUp={onSaveAsFollowUp ? handleSaveAsFollowUp : undefined}
         />
       ) : null}
     </div>

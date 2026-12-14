@@ -559,6 +559,8 @@
       "sendsIn": "Envia em {duration}",
       "mustBeFuture": "Escolha uma data e hora no futuro.",
       "windowExpiryWarning": "A janela de 24 horas do WhatsApp provavelmente estará fechada nesse horário. Considere agendar um modelo.",
+      "followUpSuggestionHint": "Você pode salvar esta mensagem como tarefa de acompanhamento para ser lembrado nesse horário.",
+      "saveAsFollowUp": "Salvar como tarefa de acompanhamento",
       "cancel": "Cancelar",
       "confirmSchedule": "Agendar",
       "scheduleMessage": "Agendar mensagem",

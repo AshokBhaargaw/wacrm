@@ -1,9 +1,95 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ScheduledMessage, Task } from "@/types";
+import {
+  TASK_DESCRIPTION_MAX_LENGTH,
+  TASK_TITLE_MAX_LENGTH,
+} from "@/lib/tasks/validation";
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 export interface ConversationSessionTarget {
   conversationId: string;
   sessionExpiresAt: Date;
+}
+
+export function isScheduleOutside24hWindow(params: {
+  target: Date | null;
+  sessionExpiresAt?: Date | null;
+  warnAfter24h?: boolean;
+  nowMs?: number;
+}): boolean {
+  if (!params.target) return false;
+  const targetMs = params.target.getTime();
+  if (Number.isNaN(targetMs)) return false;
+
+  if (params.sessionExpiresAt) {
+    return targetMs >= params.sessionExpiresAt.getTime();
+  }
+  if (params.warnAfter24h) {
+    const nowMs = params.nowMs ?? Date.now();
+    return targetMs > nowMs + TWENTY_FOUR_HOURS_MS;
+  }
+  return false;
+}
+
+export function buildFollowUpTaskPayload(params: {
+  text: string;
+  dueAtIso: string;
+  contactId?: string | null;
+}): {
+  title: string;
+  description: string | null;
+  task_type: "follow_up";
+  priority: "medium";
+  due_at: string;
+  contact_id: string | null;
+} {
+  const trimmed = params.text.trim();
+  const title =
+    trimmed.length > TASK_TITLE_MAX_LENGTH
+      ? `${trimmed.slice(0, TASK_TITLE_MAX_LENGTH - 1)}…`
+      : trimmed;
+  const description =
+    trimmed.length > TASK_TITLE_MAX_LENGTH
+      ? trimmed.slice(0, TASK_DESCRIPTION_MAX_LENGTH)
+      : null;
+
+  return {
+    title,
+    description,
+    task_type: "follow_up",
+    priority: "medium",
+    due_at: params.dueAtIso,
+    contact_id: params.contactId ?? null,
+  };
+}
+
+export async function createFollowUpTaskFromMessage(params: {
+  text: string;
+  dueAtIso: string;
+  contactId?: string | null;
+}): Promise<{ ok: true; task: Task } | { ok: false; reason: string }> {
+  const payload = buildFollowUpTaskPayload(params);
+  if (!payload.title) {
+    return { ok: false, reason: "Message text is required" };
+  }
+
+  const res = await fetch("/api/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    task?: Task;
+    error?: string;
+  };
+
+  if (!res.ok || !data.task) {
+    return { ok: false, reason: data.error || `HTTP ${res.status}` };
+  }
+
+  return { ok: true, task: data.task };
 }
 
 export type ScheduleFollowUpResult =

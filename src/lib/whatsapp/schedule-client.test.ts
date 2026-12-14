@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { scheduleFollowUpAtDueTime } from "./schedule-client";
+import {
+  buildFollowUpTaskPayload,
+  createFollowUpTaskFromMessage,
+  isScheduleOutside24hWindow,
+  scheduleFollowUpAtDueTime,
+} from "./schedule-client";
 
 function createFakeSupabase(opts: {
   conversationId: string | null;
@@ -123,5 +128,112 @@ describe("scheduleFollowUpAtDueTime", () => {
     });
 
     expect(res).toEqual({ status: "no_conversation" });
+  });
+});
+
+describe("isScheduleOutside24hWindow", () => {
+  it("flags targets at or past sessionExpiresAt", () => {
+    const expiresAt = new Date("2026-12-15T12:00:00.000Z");
+    expect(
+      isScheduleOutside24hWindow({
+        target: new Date("2026-12-15T11:59:00.000Z"),
+        sessionExpiresAt: expiresAt,
+      }),
+    ).toBe(false);
+    expect(
+      isScheduleOutside24hWindow({
+        target: new Date("2026-12-15T12:00:00.000Z"),
+        sessionExpiresAt: expiresAt,
+      }),
+    ).toBe(true);
+  });
+
+  it("flags targets over 24h from now when warnAfter24h is enabled without sessionExpiresAt", () => {
+    const nowMs = Date.parse("2026-12-14T12:00:00.000Z");
+    expect(
+      isScheduleOutside24hWindow({
+        target: new Date("2026-12-15T12:00:00.000Z"),
+        sessionExpiresAt: null,
+        warnAfter24h: true,
+        nowMs,
+      }),
+    ).toBe(false);
+    expect(
+      isScheduleOutside24hWindow({
+        target: new Date("2026-12-15T12:01:00.000Z"),
+        sessionExpiresAt: null,
+        warnAfter24h: true,
+        nowMs,
+      }),
+    ).toBe(true);
+  });
+
+  it("stays false for templates (no sessionExpiresAt and warnAfter24h false)", () => {
+    expect(
+      isScheduleOutside24hWindow({
+        target: new Date("2027-01-14T14:00:00.000Z"),
+        sessionExpiresAt: null,
+        warnAfter24h: false,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("buildFollowUpTaskPayload & createFollowUpTaskFromMessage", () => {
+  it("builds a follow_up task payload and preserves long message bodies in description", () => {
+    expect(
+      buildFollowUpTaskPayload({
+        text: "  Hello, Kal kitne baje aaOge?  ",
+        dueAtIso: "2027-01-14T14:24:00.000Z",
+        contactId: "c-1",
+      }),
+    ).toEqual({
+      title: "Hello, Kal kitne baje aaOge?",
+      description: null,
+      task_type: "follow_up",
+      priority: "medium",
+      due_at: "2027-01-14T14:24:00.000Z",
+      contact_id: "c-1",
+    });
+
+    const longText = "a".repeat(250);
+    const longPayload = buildFollowUpTaskPayload({
+      text: longText,
+      dueAtIso: "2027-01-14T14:24:00.000Z",
+    });
+    expect(longPayload.title).toHaveLength(200);
+    expect(longPayload.title.endsWith("…")).toBe(true);
+    expect(longPayload.description).toBe(longText);
+  });
+
+  it("posts the follow-up task to /api/tasks", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          task: {
+            id: "t-1",
+            title: "Hello, Kal kitne baje aaOge?",
+            due_at: "2027-01-14T14:24:00.000Z",
+          },
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const res = await createFollowUpTaskFromMessage({
+        text: "Hello, Kal kitne baje aaOge?",
+        dueAtIso: "2027-01-14T14:24:00.000Z",
+        contactId: "c-1",
+      });
+      expect(res.ok).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/tasks",
+        expect.objectContaining({ method: "POST" }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

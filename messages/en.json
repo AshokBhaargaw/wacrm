@@ -559,6 +559,8 @@
       "sendsIn": "Sends in {duration}",
       "mustBeFuture": "Choose a date and time in the future.",
       "windowExpiryWarning": "WhatsApp's 24-hour customer reply window will likely be closed by this time. Consider scheduling a template message instead.",
+      "followUpSuggestionHint": "You can save this message as a follow-up task instead so you're reminded at that time.",
+      "saveAsFollowUp": "Set as follow-up task",
       "cancel": "Cancel",
       "confirmSchedule": "Schedule",
       "scheduleMessage": "Schedule message",

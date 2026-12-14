@@ -57,6 +57,7 @@ import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { ScheduledMessagesBar } from "./scheduled-messages-bar";
 import { ScheduleMessageDialog } from "./schedule-message-dialog";
+import { createFollowUpTaskFromMessage } from "@/lib/whatsapp/schedule-client";
 import { buildReplyPreview } from "./reply-quote";
 import {
   renderTemplateBody,
@@ -198,6 +199,7 @@ export function MessageThread({
   draftKey = 0,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
+  const tTasks = useTranslations("Tasks");
   const locale = useLocale();
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
@@ -1095,6 +1097,24 @@ export function MessageThread({
     [conversation, upsertScheduledRow, tScheduled, t],
   );
 
+  const handleSaveFollowUpMessage = useCallback(
+    async (text: string, dueAtIso: string) => {
+      if (!contact) return false;
+      const result = await createFollowUpTaskFromMessage({
+        text,
+        dueAtIso,
+        contactId: contact.id,
+      });
+      if (!result.ok) {
+        toast.error(result.reason);
+        return false;
+      }
+      toast.success(tTasks("form.created"));
+      return true;
+    },
+    [contact, tTasks],
+  );
+
   const handleScheduleTemplate = useCallback(
     async (
       template: MessageTemplate,
@@ -1246,6 +1266,28 @@ export function MessageThread({
       }
     },
     [setScheduledBusy, tScheduled, t],
+  );
+
+  const handleConvertRescheduleToFollowUp = useCallback(
+    async (dueAtIso: string) => {
+      if (!reschedulingItem || !contact) return false;
+      const text = reschedulingItem.content_text?.trim();
+      if (!text) return false;
+
+      const created = await handleSaveFollowUpMessage(text, dueAtIso);
+      if (!created) return false;
+
+      const res = await fetch(`/api/whatsapp/scheduled/${reschedulingItem.id}`, {
+        method: "DELETE",
+      }).catch(() => null);
+      if (res?.ok) {
+        setScheduledMessages((prev) =>
+          prev.filter((m) => m.id !== reschedulingItem.id),
+        );
+      }
+      return true;
+    },
+    [reschedulingItem, contact, handleSaveFollowUpMessage],
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1734,6 +1776,7 @@ export function MessageThread({
         sessionExpiresAt={sessionInfo.expiresAt}
         onSend={handleSend}
         onSchedule={handleScheduleText}
+        onSaveAsFollowUp={contact ? handleSaveFollowUpMessage : undefined}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
         onOpenTemplates={handleOpenTemplates}
@@ -1768,7 +1811,16 @@ export function MessageThread({
             ? null
             : sessionInfo.expiresAt
         }
+        warnAfter24h={reschedulingItem?.message_type !== "template"}
         onConfirm={handleRescheduleConfirm}
+        onSaveAsFollowUp={
+          reschedulingItem &&
+          reschedulingItem.message_type !== "template" &&
+          reschedulingItem.content_text?.trim() &&
+          contact
+            ? handleConvertRescheduleToFollowUp
+            : undefined
+        }
       />
 
       {/* Full-size viewer for the thread's images/videos. Renders nothing

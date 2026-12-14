@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Clock, Loader2, TriangleAlert } from "lucide-react";
+import {
+  CalendarClock,
+  CheckSquare,
+  Clock,
+  Loader2,
+  TriangleAlert,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
+import { isScheduleOutside24hWindow } from "@/lib/whatsapp/schedule-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +31,13 @@ interface ScheduleMessageDialogProps {
   initialScheduledAt?: string | null;
   /** When set (e.g. non-template message), warn if the chosen time is after the 24h window closes. */
   sessionExpiresAt?: Date | null;
+  /** Also warn after 24h from now when no session timestamp exists (for non-template messages). */
+  warnAfter24h?: boolean;
   onConfirm: (scheduledAtIso: string) => Promise<boolean | void> | boolean | void;
+  /** Optional handler to save the message as a follow-up task instead when outside the 24h window. */
+  onSaveAsFollowUp?: (
+    scheduledAtIso: string,
+  ) => Promise<boolean | void> | boolean | void;
 }
 
 function toLocalDateTimeValue(date: Date): string {
@@ -63,18 +76,25 @@ export function ScheduleMessageDialog({
   previewText,
   initialScheduledAt,
   sessionExpiresAt,
+  warnAfter24h = false,
   onConfirm,
+  onSaveAsFollowUp,
 }: ScheduleMessageDialogProps) {
   const t = useTranslations("Inbox.scheduled");
   const [value, setValue] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [referenceNowMs, setReferenceNowMs] = useState<number>(0);
+  const [savingAction, setSavingAction] = useState<
+    "schedule" | "follow_up" | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
+  const submitting = savingAction !== null;
 
   useEffect(() => {
     if (!open) return;
     setValue(defaultDateTimeValue(initialScheduledAt));
+    setReferenceNowMs(Date.now());
     setError(null);
-    setSubmitting(false);
+    setSavingAction(null);
   }, [open, initialScheduledAt]);
 
   const parsedDate = useMemo(() => {
@@ -83,35 +103,60 @@ export function ScheduleMessageDialog({
     return Number.isNaN(d.getTime()) ? null : d;
   }, [value]);
 
-  const outside24hWindow = useMemo(() => {
-    if (!sessionExpiresAt || !parsedDate) return false;
-    return parsedDate.getTime() >= sessionExpiresAt.getTime();
-  }, [sessionExpiresAt, parsedDate]);
+  const outside24hWindow = useMemo(
+    () =>
+      isScheduleOutside24hWindow({
+        target: parsedDate,
+        sessionExpiresAt,
+        warnAfter24h,
+        nowMs: referenceNowMs || undefined,
+      }),
+    [parsedDate, sessionExpiresAt, warnAfter24h, referenceNowMs],
+  );
 
-  const submitScheduledDate = async (target: Date | null) => {
+  const runAction = async (
+    action: "schedule" | "follow_up",
+    target: Date | null,
+    handler: (scheduledAtIso: string) => Promise<boolean | void> | boolean | void,
+  ) => {
     if (submitting) return;
     if (!target || target.getTime() <= Date.now()) {
       setError(t("mustBeFuture"));
       return;
     }
 
-    setSubmitting(true);
+    setSavingAction(action);
     setError(null);
     try {
-      const ok = await onConfirm(target.toISOString());
+      const ok = await handler(target.toISOString());
       if (ok !== false) {
         onOpenChange(false);
       }
     } finally {
-      setSubmitting(false);
+      setSavingAction(null);
     }
   };
 
   const applyPreset = (target: Date) => {
     if (submitting) return;
+    const nowMs = Date.now();
     setValue(toLocalDateTimeValue(target));
+    setReferenceNowMs(nowMs);
     setError(null);
-    void submitScheduledDate(target);
+
+    if (
+      onSaveAsFollowUp &&
+      isScheduleOutside24hWindow({
+        target,
+        sessionExpiresAt,
+        warnAfter24h,
+        nowMs,
+      })
+    ) {
+      return;
+    }
+
+    void runAction("schedule", target, onConfirm);
   };
 
   const setInMinutes = (minutes: number) => {
@@ -125,7 +170,12 @@ export function ScheduleMessageDialog({
     applyPreset(d);
   };
 
-  const handleConfirm = () => submitScheduledDate(parsedDate);
+  const handleConfirm = () => runAction("schedule", parsedDate, onConfirm);
+
+  const handleSaveAsFollowUp = () => {
+    if (!onSaveAsFollowUp) return;
+    void runAction("follow_up", parsedDate, onSaveAsFollowUp);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -211,6 +261,7 @@ export function ScheduleMessageDialog({
               min={toLocalDateTimeValue(new Date())}
               onChange={(e) => {
                 setValue(e.target.value);
+                setReferenceNowMs(Date.now());
                 setError(null);
               }}
               className="border-border bg-muted text-foreground"
@@ -225,9 +276,35 @@ export function ScheduleMessageDialog({
           </div>
 
           {outside24hWindow ? (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300">
-              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{t("windowExpiryWarning")}</span>
+            <div className="space-y-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
+              <div className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <div className="space-y-1">
+                  <p>{t("windowExpiryWarning")}</p>
+                  {onSaveAsFollowUp ? (
+                    <p className="text-amber-200/90">
+                      {t("followUpSuggestionHint")}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {onSaveAsFollowUp ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={submitting || !value}
+                  onClick={handleSaveAsFollowUp}
+                  className="h-8 w-full border-amber-500/40 bg-amber-500/15 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-amber-100"
+                >
+                  {savingAction === "follow_up" ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckSquare className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  {t("saveAsFollowUp")}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -247,7 +324,7 @@ export function ScheduleMessageDialog({
             disabled={submitting || !value}
             className="bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            {submitting ? (
+            {savingAction === "schedule" ? (
               <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
             ) : (
               <Clock className="mr-1.5 h-4 w-4" />

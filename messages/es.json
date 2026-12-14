@@ -559,6 +559,8 @@
       "sendsIn": "Se envía en {duration}",
       "mustBeFuture": "Elige una fecha y hora futuras.",
       "windowExpiryWarning": "La ventana de 24 horas de WhatsApp probablemente estará cerrada para esa hora. Considera programar una plantilla.",
+      "followUpSuggestionHint": "Puedes guardar este mensaje como tarea de seguimiento para recibir un recordatorio a esa hora.",
+      "saveAsFollowUp": "Guardar como tarea de seguimiento",
       "cancel": "Cancelar",
       "confirmSchedule": "Programar",
       "scheduleMessage": "Programar mensaje",
