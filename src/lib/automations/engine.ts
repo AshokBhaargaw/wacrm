@@ -739,7 +739,8 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'send_message': {
       const cfg = step.step_config as SendMessageStepConfig
       if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_message' }))
-      const text = interpolate(cfg.text, args)
+      const contact = await loadContactForInterpolation(db, cfg.text, args)
+      const text = interpolate(cfg.text, args, contact)
       if (!text.trim()) throw new Error(tErr('emptyText'))
       const conversationId = await resolveConversationId(args)
       const { whatsapp_message_id } = await engineSendText({
@@ -884,9 +885,10 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'update_contact_field': {
       const cfg = step.step_config as UpdateContactFieldStepConfig
       if (!args.contactId) throw new Error(tErr('needsContact', { step: 'update_contact_field' }))
-      // Resolve workflow variables ({{ vars.* }}, {{ message.text }}) so custom
-      // values can be populated dynamically from the triggering context.
-      const value = interpolate(cfg.value, args)
+      // Resolve workflow variables ({{ vars.* }}, {{ message.text }}, {{ contact.* }})
+      // so custom values can be populated dynamically from the triggering context.
+      const contact = await loadContactForInterpolation(db, cfg.value, args)
+      const value = interpolate(cfg.value, args, contact)
 
       // Custom fields are encoded as `custom:<custom_field_id>`; anything else
       // is a built-in contact column.
@@ -953,7 +955,11 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         pipeline_id: cfg.pipeline_id,
         stage_id: cfg.stage_id,
         contact_id: args.contactId,
-        title: interpolate(cfg.title, args),
+        title: interpolate(
+          cfg.title,
+          args,
+          await loadContactForInterpolation(db, cfg.title, args),
+        ),
         value: cfg.value ?? 0,
         currency: acct?.default_currency ?? 'USD',
         status: 'open',
@@ -971,7 +977,13 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       if (!(await isDeliverableUrl(cfg.url))) {
         throw new Error(tErr('destinationNotAllowed'))
       }
-      const body = cfg.body_template ? interpolate(cfg.body_template, args) : JSON.stringify(args.context)
+      const body = cfg.body_template
+        ? interpolate(
+            cfg.body_template,
+            args,
+            await loadContactForInterpolation(db, cfg.body_template, args),
+          )
+        : JSON.stringify(args.context)
       const res = await fetch(cfg.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(cfg.headers ?? {}) },
@@ -1169,11 +1181,43 @@ function waitMs(cfg: WaitStepConfig): number {
   return Math.max(1_000, cfg.amount * unitMs)
 }
 
-function interpolate(s: string, args: ExecuteArgs): string {
+const CONTACT_INTERPOLATABLE_FIELDS = new Set([
+  'name',
+  'phone',
+  'email',
+  'company',
+  'wa_username',
+])
+
+async function loadContactForInterpolation(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any,
+  s: string,
+  args: ExecuteArgs,
+): Promise<Record<string, unknown> | null> {
+  if (!args.contactId || !/\{\{\s*contact\.\w+\s*\}\}/.test(s)) return null
+  const { data } = await db
+    .from('contacts')
+    .select('name, phone, email, company, wa_username')
+    .eq('id', args.contactId)
+    .eq('account_id', args.automation.account_id)
+    .maybeSingle()
+  return (data as Record<string, unknown> | null) ?? null
+}
+
+function interpolate(
+  s: string,
+  args: ExecuteArgs,
+  contact?: Record<string, unknown> | null,
+): string {
   return s.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => {
     const [ns, prop] = String(key).split('.')
     if (ns === 'message' && prop === 'text') return String(args.context.message_text ?? '')
     if (ns === 'vars' && prop) return String(args.context.vars?.[prop] ?? '')
+    if (ns === 'contact' && prop && CONTACT_INTERPOLATABLE_FIELDS.has(prop)) {
+      const value = contact?.[prop]
+      return value == null ? '' : String(value)
+    }
     return ''
   })
 }
