@@ -3,6 +3,7 @@ import {
   applyContactNamePrefix,
   CONTACT_NAME_PREFIX_MAX_LENGTH,
   contactHandle,
+  getWhatsAppWebUrl,
   hasUsableIdentity,
   identityDisplayName,
   identityProfileLabel,
@@ -396,5 +397,24 @@ describe('contactHandle', () => {
   it('is empty only when the contact carries no identity at all', () => {
     expect(contactHandle({})).toBe('')
     expect(contactHandle({ phone: null, wa_username: null, wa_user_id: null })).toBe('')
+  })
+})
+
+describe('getWhatsAppWebUrl', () => {
+  it('builds a direct web.whatsapp.com chat link from a valid phone', () => {
+    expect(getWhatsAppWebUrl({ phone: '917877238601' })).toBe(
+      'https://web.whatsapp.com/send?phone=917877238601'
+    )
+    expect(getWhatsAppWebUrl({ phone: '+91 85115-96120' })).toBe(
+      'https://web.whatsapp.com/send?phone=918511596120'
+    )
+  })
+
+  it('returns null when the contact has no valid E.164 phone', () => {
+    expect(getWhatsAppWebUrl({ phone: '' })).toBeNull()
+    expect(getWhatsAppWebUrl({ phone: '123' })).toBeNull()
+    expect(getWhatsAppWebUrl({ phone: null })).toBeNull()
+    expect(getWhatsAppWebUrl(null)).toBeNull()
+    expect(getWhatsAppWebUrl(undefined)).toBeNull()
   })
 })

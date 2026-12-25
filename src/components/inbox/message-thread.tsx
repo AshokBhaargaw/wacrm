@@ -4,44 +4,28 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } fr
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
-import { usePresence } from "@/hooks/use-presence";
-import { PresenceDot } from "@/components/presence/presence-dot";
-import { presenceLabel } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 import type {
   Conversation,
   Message,
   MessageReaction,
   Contact,
-  ConversationStatus,
   MessageTemplate,
-  Profile,
   InteractiveMessagePayload,
   ScheduledMessage,
 } from "@/types";
 import {
   MessageSquare,
-  ChevronDown,
-  UserPlus,
-  Check,
   Clock,
   ArrowLeft,
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
-  CheckSquare,
+  ExternalLink,
 } from "lucide-react";
-import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageBubble } from "./message-bubble";
 import { MessageActions } from "./message-actions";
@@ -67,8 +51,7 @@ import {
   matchMessageTemplate,
   templateNamesInMessages,
 } from "@/lib/whatsapp/template-message-view";
-import { contactHandle } from "@/lib/whatsapp/wa-identity";
-import { resolveAssignmentResult } from "@/lib/inbox/assignment";
+import { contactHandle, getWhatsAppWebUrl } from "@/lib/whatsapp/wa-identity";
 import {
   businessReactionOn,
   withBusinessReaction,
@@ -97,7 +80,6 @@ interface MessageThreadProps {
   onOlderMessagesLoaded?: (messages: Message[]) => void;
   onNewMessage: (message: Message) => void;
   onUpdateMessage: (id: string, updates: Partial<Message>) => void;
-  onStatusChange: (conversationId: string, status: ConversationStatus) => void;
   onAssignChange: (
     conversationId: string,
     assignedAgentId: string | null,
@@ -162,12 +144,6 @@ function groupMessagesByDate(messages: Message[]) {
   return groups;
 }
 
-const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
-  { label: "Open", value: "open", color: "text-primary" },
-  { label: "Pending", value: "pending", color: "text-amber-400" },
-  { label: "Closed", value: "closed", color: "text-muted-foreground" },
-];
-
 /**
  * WhatsApp-style doodle background applied to the chat area (both the
  * active thread and the empty state). The SVG tile lives at
@@ -188,7 +164,6 @@ export function MessageThread({
   onOlderMessagesLoaded,
   onNewMessage,
   onUpdateMessage,
-  onStatusChange,
   onAssignChange,
   onBack,
   resyncToken = 0,
@@ -207,9 +182,7 @@ export function MessageThread({
 
   const { user } = useAuth();
   const canSend = useCan("send-messages");
-  const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
-  const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [olderPages, setOlderPages] = useState<{
@@ -218,8 +191,6 @@ export function MessageThread({
   } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [profilesVersion, setProfilesVersion] = useState(0);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [scheduledMessages, setScheduledMessages] = useState<ScheduledMessage[]>([]);
   const [busyScheduledIds, setBusyScheduledIds] = useState<Set<string>>(() => new Set());
@@ -286,29 +257,6 @@ export function MessageThread({
     conversationId: string;
     messageId: string;
   } | null>(null);
-
-  // Profiles are bounded by RLS to rows the current user is allowed to
-  // see — today that's just the current user, but the dropdown keeps the
-  // shape ready for shared-team workspaces without a refactor.
-  useEffect(() => {
-    let cancelled = false;
-    const supabase = createClient();
-    supabase
-      .from("profiles")
-      .select("*")
-      .order("full_name")
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          console.error("Failed to fetch profiles:", error);
-          return;
-        }
-        setProfiles((data as Profile[]) ?? []);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [profilesVersion]);
 
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
@@ -960,21 +908,6 @@ export function MessageThread({
     [conversation, onNewMessage, onUpdateMessage, t],
   );
 
-  const handleStatusChange = useCallback(
-    async (status: ConversationStatus) => {
-      if (!conversation) return;
-
-      const supabase = createClient();
-      await supabase
-        .from("conversations")
-        .update({ status })
-        .eq("id", conversation.id);
-
-      onStatusChange(conversation.id, status);
-    },
-    [conversation, onStatusChange]
-  );
-
   const handleOpenTemplates = useCallback(() => {
     setTemplateModalOpen(true);
   }, []);
@@ -1389,38 +1322,6 @@ export function MessageThread({
     [conversation, user?.id, t],
   );
 
-  const handleAssignChange = useCallback(
-    async (agentId: string | null) => {
-      if (!conversation) return;
-
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("conversations")
-        .update({ assigned_agent_id: agentId })
-        .eq("id", conversation.id)
-        .select("assigned_agent_id")
-        .single();
-
-      if (error) {
-        console.error("Failed to update assignment:", error);
-        toast.error(t("assignmentUpdateFailed"));
-        return;
-      }
-
-      const { assignedAgentId, rejected } = resolveAssignmentResult(
-        agentId,
-        data?.assigned_agent_id,
-      );
-      if (rejected) {
-        toast.error(t("assigneeNoLongerMember"));
-        setProfilesVersion((v) => v + 1);
-      }
-
-      onAssignChange(conversation.id, assignedAgentId);
-    },
-    [conversation, onAssignChange, t],
-  );
-
   // Empty state — same WhatsApp-style doodle background as the active
   // thread below, so swapping between empty/selected doesn't change the
   // pattern under the user's eye.
@@ -1442,14 +1343,8 @@ export function MessageThread({
 
   const displayName = contact.name || contactHandle(contact);
   const messageGroups = groupMessagesByDate(messages);
-  const currentStatus = STATUS_OPTIONS.find(
-    (s) => s.value === conversation.status
-  );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
-  const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
-  const assignLabel = assignedAgentId
-    ? (currentAssignee?.full_name ?? t("assigned"))
-    : t("assign");
+  const whatsappWebUrl = getWhatsAppWebUrl(contact);
 
   return (
     // `min-w-0` is load-bearing: the page already puts min-w-0 on the
@@ -1501,16 +1396,29 @@ export function MessageThread({
         </div>
 
         <div className="flex items-center gap-2">
-          {canSend && contact && (
+          {/* Open this chat directly in web.whatsapp.com */}
+          {whatsappWebUrl ? (
+            <a
+              href={whatsappWebUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("openInWhatsAppWeb")}
+              title={t("openInWhatsAppWeb")}
+              className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{t("whatsappWeb")}</span>
+            </a>
+          ) : (
             <button
               type="button"
-              onClick={() => setTaskDialogOpen(true)}
-              aria-label={t("addTask")}
-              title={t("addTask")}
-              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              disabled
+              aria-label={t("noPhoneForWhatsAppWeb")}
+              title={t("noPhoneForWhatsAppWeb")}
+              className="inline-flex h-7 cursor-not-allowed items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground opacity-50"
             >
-              <CheckSquare className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t("addTask")}</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{t("whatsappWeb")}</span>
             </button>
           )}
 
@@ -1562,96 +1470,6 @@ export function MessageThread({
               />
             </button>
           )}
-
-          {/* Status dropdown */}
-          <DropdownMenu>
-            <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
-                  currentStatus?.color ?? "text-muted-foreground"
-                )}>
-                {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
-                <ChevronDown className="h-3 w-3" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="border-border bg-popover"
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <DropdownMenuItem
-                  key={opt.value}
-                  onClick={() => handleStatusChange(opt.value)}
-                  className={cn("text-sm", opt.color)}
-                >
-                  {t(`status${opt.label}`)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* Assign dropdown */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className={cn(
-                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
-                assignedAgentId ? "text-primary" : "text-muted-foreground"
-              )}
-            >
-              <UserPlus className="h-3 w-3" />
-              <span className="hidden sm:inline">{assignLabel}</span>
-              <ChevronDown className="h-3 w-3" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="border-border bg-popover"
-            >
-              {profiles.length === 0 ? (
-                <DropdownMenuItem disabled className="text-sm text-muted-foreground">
-                  {t("noTeammates")}
-                </DropdownMenuItem>
-              ) : (
-                profiles.map((p) => {
-                  const isSelected = p.user_id === assignedAgentId;
-                  const presence = getPresence(p.user_id);
-                  return (
-                    <DropdownMenuItem
-                      key={p.id}
-                      onClick={() => handleAssignChange(p.user_id)}
-                      className={cn(
-                        "text-sm",
-                        isSelected ? "text-primary" : "text-popover-foreground"
-                      )}
-                    >
-                      <PresenceDot
-                        status={presence}
-                        label={presenceLabel(
-                          presence,
-                          getRow(p.user_id)?.last_seen_at ?? null,
-                          now
-                        )}
-                        className="mr-2"
-                      />
-                      <span className="flex-1">
-                        {p.full_name}
-                        {p.user_id === user?.id ? t("me") : ""}
-                      </span>
-                      {isSelected && <Check className="ml-2 h-3 w-3" />}
-                    </DropdownMenuItem>
-                  );
-                })
-              )}
-              {assignedAgentId && (
-                <>
-                  <DropdownMenuSeparator className="bg-border" />
-                  <DropdownMenuItem
-                    onClick={() => handleAssignChange(null)}
-                    className="text-sm text-muted-foreground"
-                  >
-                    {t("unassign")}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </div>
 
@@ -1830,14 +1648,6 @@ export function MessageThread({
         activeId={mediaMessageId}
         onActiveIdChange={handleMediaChange}
         contactLabel={contactDisplayName}
-      />
-
-      <TaskFormDialog
-        open={taskDialogOpen}
-        onOpenChange={setTaskDialogOpen}
-        task={null}
-        defaultContact={contact}
-        onSaved={() => {}}
       />
     </div>
   );

@@ -691,7 +691,6 @@ function InboxPageInner() {
             onOlderMessagesLoaded={handleOlderMessagesLoaded}
             onNewMessage={handleNewMessage}
             onUpdateMessage={handleUpdateMessage}
-            onStatusChange={handleStatusChange}
             onAssignChange={handleAssignChange}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
@@ -720,6 +719,9 @@ function InboxPageInner() {
             <ContactSidebar
               contact={activeContact}
               conversationId={activeConversation?.id ?? null}
+              conversation={activeConversation}
+              onStatusChange={handleStatusChange}
+              onAssignChange={handleAssignChange}
             />
           </div>
         )}

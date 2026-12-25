@@ -3,9 +3,22 @@
 import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { usePresence } from "@/hooks/use-presence";
+import { PresenceDot } from "@/components/presence/presence-dot";
+import { presenceLabel } from "@/lib/presence";
+import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import { canSendMessages } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
-import type { Contact, Deal, ContactNote, Tag, Task } from "@/types";
+import type {
+  Contact,
+  Conversation,
+  ConversationStatus,
+  Deal,
+  ContactNote,
+  Profile,
+  Tag,
+  Task,
+} from "@/types";
 import {
   Phone,
   Mail,
@@ -20,6 +33,9 @@ import {
   StickyNote,
   Plus,
   X,
+  ChevronDown,
+  UserPlus,
+  ExternalLink,
 } from "lucide-react";
 import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { ScheduleMessageDialog } from "@/components/inbox/schedule-message-dialog";
@@ -38,23 +54,39 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { format } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
-import { contactHandle } from "@/lib/whatsapp/wa-identity";
+import { contactHandle, getWhatsAppWebUrl } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
+
+const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
+  { label: "Open", value: "open", color: "text-primary" },
+  { label: "Pending", value: "pending", color: "text-amber-400" },
+  { label: "Closed", value: "closed", color: "text-muted-foreground" },
+];
 
 interface ContactSidebarProps {
   contact: Contact | null;
   conversationId?: string | null;
+  conversation?: Conversation | null;
+  onStatusChange?: (conversationId: string, status: ConversationStatus) => void;
+  onAssignChange?: (
+    conversationId: string,
+    assignedAgentId: string | null,
+  ) => void;
 }
 
 export function ContactSidebar({
   contact,
   conversationId = null,
+  conversation = null,
+  onStatusChange,
+  onAssignChange,
 }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const tTasks = useTranslations("Tasks");
@@ -63,9 +95,12 @@ export function ContactSidebar({
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
 
-  const { accountId, accountRole } = useAuth();
+  const { accountId, accountRole, user } = useAuth();
+  const { getPresence, getRow, now } = usePresence();
   const canManageContactTags = accountRole ? canSendMessages(accountRole) : false;
   const [copied, setCopied] = useState(false);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profilesVersion, setProfilesVersion] = useState(0);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
   const [contactTasks, setContactTasks] = useState<Task[]>([]);
@@ -134,6 +169,73 @@ export function ContactSidebar({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContactData();
   }, [fetchContactData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = createClient();
+    supabase
+      .from("profiles")
+      .select("*")
+      .order("full_name")
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error("Failed to fetch profiles:", error);
+          return;
+        }
+        setProfiles((data as Profile[]) ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profilesVersion]);
+
+  const handleStatusChange = useCallback(
+    async (status: ConversationStatus) => {
+      if (!conversation) return;
+
+      const supabase = createClient();
+      await supabase
+        .from("conversations")
+        .update({ status })
+        .eq("id", conversation.id);
+
+      onStatusChange?.(conversation.id, status);
+    },
+    [conversation, onStatusChange],
+  );
+
+  const handleAssignChange = useCallback(
+    async (agentId: string | null) => {
+      if (!conversation) return;
+
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("conversations")
+        .update({ assigned_agent_id: agentId })
+        .eq("id", conversation.id)
+        .select("assigned_agent_id")
+        .single();
+
+      if (error) {
+        console.error("Failed to update assignment:", error);
+        toast.error(tThread("assignmentUpdateFailed"));
+        return;
+      }
+
+      const { assignedAgentId, rejected } = resolveAssignmentResult(
+        agentId,
+        data?.assigned_agent_id,
+      );
+      if (rejected) {
+        toast.error(tThread("assigneeNoLongerMember"));
+        setProfilesVersion((v) => v + 1);
+      }
+
+      onAssignChange?.(conversation.id, assignedAgentId);
+    },
+    [conversation, onAssignChange, tThread],
+  );
 
   useEffect(() => {
     if (!accountId || !contact?.id) return;
@@ -302,6 +404,15 @@ export function ContactSidebar({
 
   const displayName = contact.name || contactHandle(contact);
   const initials = displayName.charAt(0).toUpperCase();
+  const whatsappWebUrl = getWhatsAppWebUrl(contact);
+  const currentStatus = conversation
+    ? STATUS_OPTIONS.find((s) => s.value === conversation.status)
+    : undefined;
+  const assignedAgentId = conversation?.assigned_agent_id ?? null;
+  const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
+  const assignLabel = assignedAgentId
+    ? (currentAssignee?.full_name ?? tThread("assigned"))
+    : tThread("assign");
 
   return (
     <div className="flex h-full w-70 flex-col border-l border-border bg-card">
@@ -352,7 +463,154 @@ export function ContactSidebar({
                 <span className="truncate">{contact.email}</span>
               </div>
             )}
+
+            {whatsappWebUrl ? (
+              <a
+                href={whatsappWebUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
+              >
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="flex-1 text-left">
+                  {tThread("openInWhatsAppWeb")}
+                </span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title={tThread("noPhoneForWhatsAppWeb")}
+                className="flex w-full cursor-not-allowed items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground opacity-60"
+              >
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                <span className="flex-1 text-left">
+                  {tThread("openInWhatsAppWeb")}
+                </span>
+              </button>
+            )}
           </div>
+
+          {conversation && (
+            <>
+              {/* Divider */}
+              <div className="my-4 border-t border-border" />
+
+              {/* Conversation Status & Assignee */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    {tThread("status")}
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      style={{ cursor: "pointer" }}
+                      className={cn(
+                        "inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors hover:bg-muted",
+                        currentStatus?.color ?? "text-muted-foreground",
+                      )}
+                    >
+                      {currentStatus
+                        ? tThread(`status${currentStatus.label}`)
+                        : tThread("status")}
+                      <ChevronDown className="h-3 w-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      className="border-border bg-popover"
+                    >
+                      {STATUS_OPTIONS.map((opt) => (
+                        <DropdownMenuItem
+                          key={opt.value}
+                          onClick={() => handleStatusChange(opt.value)}
+                          className={cn("text-sm", opt.color)}
+                        >
+                          {tThread(`status${opt.label}`)}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    {tThread("assignee")}
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      style={{ cursor: "pointer" }}
+                      className={cn(
+                        "inline-flex h-7 max-w-[155px] items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors hover:bg-muted",
+                        assignedAgentId
+                          ? "text-primary"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      <UserPlus className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{assignLabel}</span>
+                      <ChevronDown className="h-3 w-3 shrink-0" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      className="border-border bg-popover"
+                    >
+                      {profiles.length === 0 ? (
+                        <DropdownMenuItem
+                          disabled
+                          className="text-sm text-muted-foreground"
+                        >
+                          {tThread("noTeammates")}
+                        </DropdownMenuItem>
+                      ) : (
+                        profiles.map((p) => {
+                          const isSelected = p.user_id === assignedAgentId;
+                          const presence = getPresence(p.user_id);
+                          return (
+                            <DropdownMenuItem
+                              key={p.id}
+                              onClick={() => handleAssignChange(p.user_id)}
+                              className={cn(
+                                "text-sm",
+                                isSelected
+                                  ? "text-primary"
+                                  : "text-popover-foreground",
+                              )}
+                            >
+                              <PresenceDot
+                                status={presence}
+                                label={presenceLabel(
+                                  presence,
+                                  getRow(p.user_id)?.last_seen_at ?? null,
+                                  now,
+                                )}
+                                className="mr-2"
+                              />
+                              <span className="flex-1">
+                                {p.full_name}
+                                {p.user_id === user?.id ? tThread("me") : ""}
+                              </span>
+                              {isSelected && <Check className="ml-2 h-3 w-3" />}
+                            </DropdownMenuItem>
+                          );
+                        })
+                      )}
+                      {assignedAgentId && (
+                        <>
+                          <DropdownMenuSeparator className="bg-border" />
+                          <DropdownMenuItem
+                            onClick={() => handleAssignChange(null)}
+                            className="text-sm text-muted-foreground"
+                          >
+                            {tThread("unassign")}
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Divider */}
           <div className="my-4 border-t border-border" />
