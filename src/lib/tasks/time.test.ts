@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTaskChatHref,
   computeQuickDueDate,
   computeSnoozeDate,
   computeTaskCounts,
@@ -117,5 +118,17 @@ describe("task time helpers", () => {
       "2",
       "1",
     ]);
+  });
+
+  it("builds an inbox deep-link with prefilled draft when contact_id is set", () => {
+    expect(
+      buildTaskChatHref({
+        contact_id: "contact-123",
+        title: "Hello, aap kal aa re ho na?",
+      }),
+    ).toBe(
+      "/inbox?contact=contact-123&draft=Hello%2C%20aap%20kal%20aa%20re%20ho%20na%3F",
+    );
+    expect(buildTaskChatHref({ contact_id: null, title: "Follow up" })).toBeNull();
   });
 });

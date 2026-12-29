@@ -3142,6 +3142,8 @@
       "updateFailed": "팔로우업을 업데이트하지 못했습니다",
       "deleteFailed": "팔로우업을 삭제하지 못했습니다",
       "openChatWithMessage": "{name}님과의 채팅 열기",
+      "completeAndOpenChat": "완료하고 채팅 열기",
+      "openChat": "채팅 열기",
       "scheduleMessage": "메시지 예약"
     },
     "empty": {

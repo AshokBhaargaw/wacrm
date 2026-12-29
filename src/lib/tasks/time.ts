@@ -210,3 +210,14 @@ export function sortTasksForTab<
     return PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority];
   });
 }
+
+/**
+ * Build the deep-link URL to open a contact's inbox chat pre-filled with the
+ * task title as a draft message, or `null` when the task has no linked contact.
+ */
+export function buildTaskChatHref(
+  task: Pick<Task, "contact_id" | "title">,
+): string | null {
+  if (!task.contact_id) return null;
+  return `/inbox?contact=${encodeURIComponent(task.contact_id)}&draft=${encodeURIComponent(task.title)}`;
+}

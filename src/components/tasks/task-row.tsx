@@ -4,10 +4,10 @@ import Link from "next/link";
 import { format, formatDistance } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
-import { getTaskBucket } from "@/lib/tasks/time";
+import { buildTaskChatHref, getTaskBucket } from "@/lib/tasks/time";
 import { isKnownFollowUpType } from "@/lib/tasks/suggestions";
 import type { Task, TaskType } from "@/types";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   AlarmClockPlus,
   Bell,
@@ -15,6 +15,7 @@ import {
   Calendar,
   CalendarClock,
   Check,
+  CheckCheck,
   CheckSquare,
   Clock,
   MessageSquare,
@@ -41,6 +42,7 @@ interface TaskRowProps {
   busy?: boolean;
   highlighted?: boolean;
   onToggleComplete: (task: Task) => void;
+  onCompleteAndOpenChat?: (task: Task) => void;
   onSnooze1h?: (task: Task) => void;
   onScheduleMessage?: (task: Task) => void;
   onEdit: (task: Task) => void;
@@ -54,6 +56,7 @@ export function TaskRow({
   busy = false,
   highlighted = false,
   onToggleComplete,
+  onCompleteAndOpenChat,
   onSnooze1h,
   onScheduleMessage,
   onEdit,
@@ -89,9 +92,7 @@ export function TaskRow({
     : t(`types.${task.task_type}`);
   const contactLabel =
     task.contact?.name?.trim() || task.contact?.phone?.trim() || null;
-  const contactChatHref = task.contact_id
-    ? `/inbox?contact=${encodeURIComponent(task.contact_id)}&draft=${encodeURIComponent(task.title)}`
-    : null;
+  const contactChatHref = buildTaskChatHref(task);
 
   const statusBadgeClass = isCompleted
     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
@@ -203,7 +204,6 @@ export function TaskRow({
       id={`task-${task.id}`}
       className={cn(
         "group flex items-start gap-3.5 rounded-xl border bg-card p-3.5 sm:px-4 transition-all hover:border-border/80",
-        contactChatHref && "hover:border-primary/40",
         isOverdue
           ? "border-destructive/35 bg-destructive/[0.03]"
           : isToday
@@ -240,79 +240,106 @@ export function TaskRow({
         {isCompleted && <Check className="h-3 w-3 stroke-[3]" />}
       </button>
 
-      {contactChatHref ? (
-        <Link
-          href={contactChatHref}
-          title={
-            contactLabel
-              ? t("actions.openChatWithMessage", { name: contactLabel })
-              : undefined
-          }
-          className="block min-w-0 flex-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {rowDetails}
-        </Link>
-      ) : (
-        <div className="min-w-0 flex-1">{rowDetails}</div>
-      )}
+      <div className="min-w-0 flex-1">{rowDetails}</div>
 
-      {canEdit && (
-        <div className="flex shrink-0 items-center gap-1">
-          {!isCompleted && task.contact_id && onScheduleMessage && (
+      {(canEdit || (isCompleted && contactChatHref)) && (
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          {canEdit && (
+            <div className="flex items-center gap-1">
+              {!isCompleted && task.contact_id && onScheduleMessage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={busy}
+                  onClick={() => onScheduleMessage(task)}
+                  title={t("actions.scheduleMessage")}
+                  aria-label={t("actions.scheduleMessage")}
+                  className="text-muted-foreground hover:text-primary focus-visible:ring-2"
+                >
+                  <CalendarClock className="h-4 w-4" />
+                </Button>
+              )}
+
+              {!isCompleted && onSnooze1h && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={busy}
+                  onClick={() => onSnooze1h(task)}
+                  title={t("snooze.1h")}
+                  aria-label={t("snooze.1h")}
+                  className="text-muted-foreground hover:text-foreground focus-visible:ring-2"
+                >
+                  <AlarmClockPlus className="h-4 w-4" />
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={busy}
+                onClick={() => onEdit(task)}
+                title={t("actions.edit")}
+                aria-label={t("actions.edit")}
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-2"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={busy}
+                onClick={() => onDelete(task)}
+                title={t("actions.delete")}
+                aria-label={t("actions.delete")}
+                className="text-muted-foreground hover:text-destructive focus-visible:ring-2"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+
+          {contactChatHref && !isCompleted && canEdit && onCompleteAndOpenChat && (
             <Button
               type="button"
-              variant="ghost"
-              size="icon-sm"
+              variant="outline"
+              size="xs"
               disabled={busy}
-              onClick={() => onScheduleMessage(task)}
-              title={t("actions.scheduleMessage")}
-              aria-label={t("actions.scheduleMessage")}
-              className="text-muted-foreground hover:text-primary focus-visible:ring-2"
+              onClick={() => onCompleteAndOpenChat(task)}
+              title={
+                contactLabel
+                  ? t("actions.openChatWithMessage", { name: contactLabel })
+                  : t("actions.completeAndOpenChat")
+              }
+              className="border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary"
             >
-              <CalendarClock className="h-4 w-4" />
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span>{t("actions.completeAndOpenChat")}</span>
             </Button>
           )}
 
-          {!isCompleted && onSnooze1h && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={busy}
-              onClick={() => onSnooze1h(task)}
-              title={t("snooze.1h")}
-              aria-label={t("snooze.1h")}
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-2"
+          {contactChatHref && isCompleted && (
+            <Link
+              href={contactChatHref}
+              title={
+                contactLabel
+                  ? t("actions.openChatWithMessage", { name: contactLabel })
+                  : t("actions.openChat")
+              }
+              className={cn(
+                buttonVariants({ variant: "outline", size: "xs" }),
+                "border-border text-muted-foreground hover:text-foreground",
+              )}
             >
-              <AlarmClockPlus className="h-4 w-4" />
-            </Button>
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>{t("actions.openChat")}</span>
+            </Link>
           )}
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={busy}
-            onClick={() => onEdit(task)}
-            title={t("actions.edit")}
-            aria-label={t("actions.edit")}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-2"
-          >
-            <Pencil className="h-4 w-4" />
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={busy}
-            onClick={() => onDelete(task)}
-            title={t("actions.delete")}
-            aria-label={t("actions.delete")}
-            className="text-muted-foreground hover:text-destructive focus-visible:ring-2"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
         </div>
       )}
     </div>

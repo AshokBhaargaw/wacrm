@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
@@ -14,6 +15,7 @@ import {
 } from "@/lib/notifications/browser-notify";
 import { ensureWebPushSubscribed } from "@/lib/notifications/push-client";
 import {
+  buildTaskChatHref,
   computeQuickDueDate,
   computeSnoozeDate,
   computeTaskCounts,
@@ -75,6 +77,7 @@ export default function TasksPage() {
   const t = useTranslations("Tasks");
   const tScheduled = useTranslations("Inbox.scheduled");
   const tInboxPage = useTranslations("Inbox.page");
+  const router = useRouter();
   const { accountId } = useAuth();
   const canEdit = useCan("send-messages");
   const notifyEnabled = useBrowserNotifyPref();
@@ -310,15 +313,18 @@ export default function TasksPage() {
     }
   }
 
-  const handleToggleComplete = useCallback(
-    async (task: Task) => {
-      const nextStatus = task.status === "completed" ? "pending" : "completed";
-      setTaskBusy(task.id, true);
+  const patchTask = useCallback(
+    async (
+      taskId: string,
+      payload: Record<string, unknown>,
+      successToast: string,
+    ): Promise<boolean> => {
+      setTaskBusy(taskId, true);
       try {
-        const res = await fetch(`/api/tasks/${task.id}`, {
+        const res = await fetch(`/api/tasks/${taskId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: nextStatus }),
+          body: JSON.stringify(payload),
         });
         const json = (await res.json().catch(() => null)) as {
           task?: Task;
@@ -326,50 +332,61 @@ export default function TasksPage() {
         } | null;
         if (!res.ok || !json?.task) {
           toast.error(json?.error ?? t("actions.updateFailed"));
-          return;
+          return false;
         }
         handleSaved(json.task);
-        toast.success(
-          nextStatus === "completed"
-            ? t("actions.completedToast")
-            : t("actions.reopenedToast"),
-        );
+        toast.success(successToast);
+        return true;
       } catch {
         toast.error(t("actions.updateFailed"));
+        return false;
       } finally {
-        setTaskBusy(task.id, false);
+        setTaskBusy(taskId, false);
       }
     },
     [handleSaved, setTaskBusy, t],
   );
 
+  const handleToggleComplete = useCallback(
+    async (task: Task) => {
+      const nextStatus = task.status === "completed" ? "pending" : "completed";
+      await patchTask(
+        task.id,
+        { status: nextStatus },
+        nextStatus === "completed"
+          ? t("actions.completedToast")
+          : t("actions.reopenedToast"),
+      );
+    },
+    [patchTask, t],
+  );
+
+  const handleCompleteAndOpenChat = useCallback(
+    async (task: Task) => {
+      const chatHref = buildTaskChatHref(task);
+      if (!chatHref) return;
+      if (task.status === "completed") {
+        router.push(chatHref);
+        return;
+      }
+      const updated = await patchTask(
+        task.id,
+        { status: "completed" },
+        t("actions.completedToast"),
+      );
+      if (updated) {
+        router.push(chatHref);
+      }
+    },
+    [patchTask, router, t],
+  );
+
   const handleSnooze1h = useCallback(
     async (task: Task) => {
       const nextDue = computeSnoozeDate("1h").toISOString();
-      setTaskBusy(task.id, true);
-      try {
-        const res = await fetch(`/api/tasks/${task.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ due_at: nextDue }),
-        });
-        const json = (await res.json().catch(() => null)) as {
-          task?: Task;
-          error?: string;
-        } | null;
-        if (!res.ok || !json?.task) {
-          toast.error(json?.error ?? t("actions.updateFailed"));
-          return;
-        }
-        handleSaved(json.task);
-        toast.success(t("actions.rescheduledToast"));
-      } catch {
-        toast.error(t("actions.updateFailed"));
-      } finally {
-        setTaskBusy(task.id, false);
-      }
+      await patchTask(task.id, { due_at: nextDue }, t("actions.rescheduledToast"));
     },
-    [handleSaved, setTaskBusy, t],
+    [patchTask, t],
   );
 
   const handleOpenScheduleMessage = useCallback(
@@ -677,6 +694,7 @@ export default function TasksPage() {
               busy={busyTaskIds.has(task.id)}
               highlighted={highlightedTaskId === task.id}
               onToggleComplete={handleToggleComplete}
+              onCompleteAndOpenChat={handleCompleteAndOpenChat}
               onSnooze1h={handleSnooze1h}
               onScheduleMessage={handleOpenScheduleMessage}
               onEdit={setEditingTask}
