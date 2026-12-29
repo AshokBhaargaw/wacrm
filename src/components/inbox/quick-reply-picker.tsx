@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import { Loader2, MessageSquare, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  buildCacheKey,
+  readLocalCache,
+  writeLocalCache,
+} from "@/lib/cache/local-cache";
 
 import {
   Dialog,
@@ -30,19 +36,34 @@ export function QuickReplyPicker({
   onPick,
 }: QuickReplyPickerProps) {
   const t = useTranslations("Inbox.composer");
+  const { user } = useAuth();
+  const cacheScope = user?.id ?? null;
   const [items, setItems] = useState<QuickReply[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLoading(true);
+    const cacheKey = cacheScope
+      ? buildCacheKey(cacheScope, "quick-replies")
+      : null;
+    let hasCached = false;
+    if (cacheKey) {
+      const cached = readLocalCache<QuickReply[]>(cacheKey);
+      if (cached) {
+        setItems(cached);
+        hasCached = true;
+      }
+    }
+    if (!hasCached) setLoading(true);
     void (async () => {
       try {
         const res = await fetch("/api/quick-replies", { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
         if (!cancelled && res.ok) {
-          setItems((data.quick_replies as QuickReply[]) ?? []);
+          const rows = (data.quick_replies as QuickReply[]) ?? [];
+          setItems(rows);
+          if (cacheKey) writeLocalCache(cacheKey, rows);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -51,7 +72,7 @@ export function QuickReplyPicker({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, cacheScope]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

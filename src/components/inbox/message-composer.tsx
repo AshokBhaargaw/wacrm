@@ -5,8 +5,10 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useMemo,
   KeyboardEvent,
 } from "react";
+import Link from "next/link";
 import {
   Send,
   LayoutTemplate,
@@ -24,6 +26,7 @@ import {
   Zap,
   Clock,
   ExternalLink,
+  Pencil,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -41,6 +44,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -54,9 +58,21 @@ import {
   InteractiveBuilder,
   blankButtonsPayload,
 } from "@/components/interactive/interactive-builder";
-import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
+import {
+  interactivePayloadPreviewText,
+  validateInteractivePayload,
+} from "@/lib/whatsapp/interactive";
 import type { Contact, InteractiveMessagePayload, QuickReply } from "@/types";
 import { getWhatsAppWebUrl } from "@/lib/whatsapp/wa-identity";
+import {
+  extractSlashQuery,
+  filterQuickReplies,
+} from "@/lib/quick-replies/slash-command";
+import {
+  buildCacheKey,
+  readLocalCache,
+  writeLocalCache,
+} from "@/lib/cache/local-cache";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { ScheduleMessageDialog } from "./schedule-message-dialog";
 
@@ -197,12 +213,46 @@ export function MessageComposer({
     };
   }, []);
 
-  // Interactive-message builder dialog + quick-reply picker.
+  // Interactive-message builder dialog + quick-reply picker + `/` slash menu.
+  const { user } = useAuth();
+  const cacheScope = user?.id ?? null;
   const [interactiveOpen, setInteractiveOpen] = useState(false);
   const [interactivePayload, setInteractivePayload] =
     useState<InteractiveMessagePayload>(blankButtonsPayload);
   const [savingQuickReply, setSavingQuickReply] = useState(false);
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
+  const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
+  const [loadingQuickReplies, setLoadingQuickReplies] = useState(false);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [activeSlashIndex, setActiveSlashIndex] = useState(0);
+  const slashItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const composerRootRef = useRef<HTMLDivElement>(null);
+
+  const loadQuickReplies = useCallback(async () => {
+    const cacheKey = cacheScope
+      ? buildCacheKey(cacheScope, "quick-replies")
+      : null;
+    if (cacheKey) {
+      const cached = readLocalCache<QuickReply[]>(cacheKey);
+      if (cached) setQuickReplies(cached);
+    }
+    setLoadingQuickReplies(true);
+    try {
+      const res = await fetch("/api/quick-replies", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.quick_replies)) {
+        const rows = data.quick_replies as QuickReply[];
+        setQuickReplies(rows);
+        if (cacheKey) writeLocalCache(cacheKey, rows);
+      }
+    } finally {
+      setLoadingQuickReplies(false);
+    }
+  }, [cacheScope]);
+
+  useEffect(() => {
+    void loadQuickReplies();
+  }, [loadQuickReplies]);
 
   // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
   // attachment; `busy` covers the upload/transcode window.
@@ -339,6 +389,82 @@ export function MessageComposer({
     [text, onSaveAsFollowUp, onClearReply],
   );
 
+  const slashQuery =
+    !readOnly && !draft && !recording ? extractSlashQuery(text) : null;
+  const slashOpen = slashQuery !== null && !slashDismissed;
+  const slashSourceItems = useMemo(
+    () =>
+      useWhatsAppFallbackBar
+        ? quickReplies.filter((qr) => qr.kind === "text")
+        : quickReplies,
+    [useWhatsAppFallbackBar, quickReplies],
+  );
+  const slashMatches = useMemo(
+    () =>
+      slashOpen && slashQuery !== null
+        ? filterQuickReplies(slashSourceItems, slashQuery)
+        : [],
+    [slashOpen, slashQuery, slashSourceItems],
+  );
+  const clampedSlashIndex =
+    slashMatches.length > 0
+      ? Math.min(activeSlashIndex, slashMatches.length - 1)
+      : 0;
+
+  useEffect(() => {
+    if (!slashOpen) return;
+    const activeEl = slashItemRefs.current[clampedSlashIndex];
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [slashOpen, clampedSlashIndex]);
+
+  useEffect(() => {
+    if (!slashOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        composerRootRef.current &&
+        !composerRootRef.current.contains(e.target as Node)
+      ) {
+        setSlashDismissed(true);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [slashOpen]);
+
+  const openInteractiveBuilder = useCallback(
+    (seed?: InteractiveMessagePayload) => {
+      setInteractivePayload(seed ?? blankButtonsPayload());
+      setInteractiveOpen(true);
+    },
+    [],
+  );
+
+  const handleSelectSlashQuickReply = useCallback(
+    (qr: QuickReply) => {
+      setSlashDismissed(false);
+      setActiveSlashIndex(0);
+      if (qr.kind === "interactive" && qr.interactive_payload) {
+        setText("");
+        if (textareaRef.current) {
+          textareaRef.current.style.height = "auto";
+        }
+        openInteractiveBuilder(qr.interactive_payload);
+        return;
+      }
+      const body = qr.content_text ?? "";
+      setText(body);
+      requestAnimationFrame(() => {
+        adjustHeight();
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+        }
+      });
+    },
+    [adjustHeight, openInteractiveBuilder],
+  );
+
   const handleSendOnWhatsApp = useCallback(() => {
     const url = getWhatsAppWebUrl(contact, text);
     if (!url || !text.trim()) return;
@@ -347,6 +473,38 @@ export function MessageComposer({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (slashOpen) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (slashMatches.length > 0) {
+            setActiveSlashIndex((i) => (i + 1) % slashMatches.length);
+          }
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (slashMatches.length > 0) {
+            setActiveSlashIndex(
+              (i) => (i - 1 + slashMatches.length) % slashMatches.length,
+            );
+          }
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setSlashDismissed(true);
+          return;
+        }
+        if (
+          ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") &&
+          slashMatches[clampedSlashIndex]
+        ) {
+          e.preventDefault();
+          handleSelectSlashQuickReply(slashMatches[clampedSlashIndex]);
+          return;
+        }
+      }
+
       if (e.key === "Enter" && !e.shiftKey && enterSends) {
         e.preventDefault();
         if (useWhatsAppFallbackBar) {
@@ -356,12 +514,23 @@ export function MessageComposer({
         handleSend();
       }
     },
-    [handleSend, handleSendOnWhatsApp, enterSends, useWhatsAppFallbackBar]
+    [
+      slashOpen,
+      slashMatches,
+      clampedSlashIndex,
+      handleSelectSlashQuickReply,
+      handleSend,
+      handleSendOnWhatsApp,
+      enterSends,
+      useWhatsAppFallbackBar,
+    ]
   );
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       setText(e.target.value);
+      setSlashDismissed(false);
+      setActiveSlashIndex(0);
       adjustHeight();
     },
     [adjustHeight]
@@ -413,14 +582,6 @@ export function MessageComposer({
 
   // ---- Interactive message + quick replies --------------------------
 
-  const openInteractiveBuilder = useCallback(
-    (seed?: InteractiveMessagePayload) => {
-      setInteractivePayload(seed ?? blankButtonsPayload());
-      setInteractiveOpen(true);
-    },
-    [],
-  );
-
   const sendInteractive = useCallback(() => {
     const result = validateInteractivePayload(interactivePayload);
     if (!result.ok) {
@@ -460,12 +621,13 @@ export function MessageComposer({
         return;
       }
       toast.success(t("quickReplySaved"));
+      void loadQuickReplies();
     } catch {
       toast.error(t("quickReplySaveError"));
     } finally {
       setSavingQuickReply(false);
     }
-  }, [interactivePayload, t]);
+  }, [interactivePayload, loadQuickReplies, t]);
 
   // A picked quick reply: text fills the composer; interactive opens the
   // builder pre-filled so the agent can tweak before sending.
@@ -651,7 +813,82 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="border-t border-border bg-card p-3">
+    <div ref={composerRootRef} className="relative border-t border-border bg-card p-3">
+      {slashOpen && (
+        <div
+          role="listbox"
+          aria-label={t("quickReplies")}
+          className="absolute bottom-full left-3 right-3 z-30 mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-xl"
+        >
+          <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("quickReplies")}
+            </span>
+            <Link
+              href="/settings?tab=quick-replies"
+              title={t("manageQuickReplies")}
+              aria-label={t("manageQuickReplies")}
+              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="max-h-72 overflow-y-auto p-1.5">
+            {loadingQuickReplies && quickReplies.length === 0 ? (
+              <div className="flex justify-center py-6">
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              </div>
+            ) : slashMatches.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                {slashSourceItems.length === 0
+                  ? t("quickRepliesEmpty")
+                  : t("quickRepliesNoMatch")}
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {slashMatches.map((qr, index) => {
+                  const isActive = index === clampedSlashIndex;
+                  const preview =
+                    qr.kind === "interactive" && qr.interactive_payload
+                      ? interactivePayloadPreviewText(qr.interactive_payload)
+                      : (qr.content_text ?? "");
+                  return (
+                    <button
+                      key={qr.id}
+                      ref={(el) => {
+                        slashItemRefs.current[index] = el;
+                      }}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setActiveSlashIndex(index)}
+                      onClick={() => handleSelectSlashQuickReply(qr)}
+                      className={cn(
+                        "flex w-full flex-col gap-1 rounded-lg border px-3 py-2 text-left transition-colors",
+                        isActive
+                          ? "border-primary/40 bg-muted"
+                          : "border-transparent hover:bg-muted/70",
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        {qr.kind === "interactive" && (
+                          <Zap className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        )}
+                        <span className="truncate">{qr.title}</span>
+                      </span>
+                      {preview && (
+                        <span className="line-clamp-4 whitespace-pre-wrap text-xs text-muted-foreground">
+                          {preview}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {replyTo && (
         <div className="mb-2">
           <ReplyQuote

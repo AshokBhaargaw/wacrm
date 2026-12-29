@@ -439,6 +439,8 @@
       "interactiveMessage": "Mensaje interactivo",
       "quickReplies": "Respuestas rápidas",
       "quickRepliesEmpty": "Aún no hay respuestas rápidas. Agrega algunas en Configuración → Respuestas rápidas.",
+      "quickRepliesNoMatch": "No hay respuestas rápidas coincidentes.",
+      "manageQuickReplies": "Gestionar respuestas rápidas",
       "saveAsQuickReply": "Guardar como respuesta rápida",
       "send": "Enviar",
       "quickReplyNamePrompt": "Ponle un nombre a esta respuesta rápida:",
