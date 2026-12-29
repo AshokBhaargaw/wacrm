@@ -300,13 +300,18 @@ export function resolveContactSendTarget(contact: {
 
 /**
  * Direct WhatsApp Web chat URL for a contact with a valid E.164 phone
- * number, or `null` when no usable phone is present (e.g. a BSUID-only
- * contact).
+ * number, optionally pre-filled with a message (`text`), or `null` when
+ * no usable phone is present (e.g. a BSUID-only contact).
  */
 export function getWhatsAppWebUrl(
-  contact: { phone?: string | null } | null | undefined
+  contact: { phone?: string | null } | null | undefined,
+  text?: string | null
 ): string | null {
   const sanitized = sanitizePhoneForMeta(contact?.phone ?? '')
   if (!isValidE164(sanitized)) return null
+  const trimmed = text?.trim()
+  if (trimmed) {
+    return `https://web.whatsapp.com/send?phone=${sanitized}&text=${encodeURIComponent(trimmed)}`
+  }
   return `https://web.whatsapp.com/send?phone=${sanitized}`
 }

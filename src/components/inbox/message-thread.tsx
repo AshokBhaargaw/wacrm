@@ -1590,6 +1590,7 @@ export function MessageThread({
       {/* Composer */}
       <MessageComposer
         conversationId={conversation.id}
+        contact={contact}
         sessionExpired={sessionInfo.expired}
         sessionExpiresAt={sessionInfo.expiresAt}
         onSend={handleSend}

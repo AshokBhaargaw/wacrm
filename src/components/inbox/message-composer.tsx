@@ -23,8 +23,9 @@ import {
   MessageSquareDashed,
   Zap,
   Clock,
+  ExternalLink,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
   DropdownMenu,
@@ -54,7 +55,8 @@ import {
   blankButtonsPayload,
 } from "@/components/interactive/interactive-builder";
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
-import type { InteractiveMessagePayload, QuickReply } from "@/types";
+import type { Contact, InteractiveMessagePayload, QuickReply } from "@/types";
+import { getWhatsAppWebUrl } from "@/lib/whatsapp/wa-identity";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { ScheduleMessageDialog } from "./schedule-message-dialog";
 
@@ -113,6 +115,7 @@ interface MediaDraft {
 
 interface MessageComposerProps {
   conversationId: string;
+  contact?: Pick<Contact, "phone"> | null;
   sessionExpired: boolean;
   sessionExpiresAt?: Date | null;
   onSend: (text: string, replyToId?: string) => void;
@@ -147,6 +150,7 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
   conversationId,
+  contact = null,
   sessionExpired,
   sessionExpiresAt,
   onSend,
@@ -236,6 +240,9 @@ export function MessageComposer({
   const readOnly = !canSend;
   // Media (like free-form text) is only allowed inside the 24h window.
   const inputsDisabled = readOnly || sessionExpired;
+  const useWhatsAppFallbackBar = sessionExpired && !readOnly;
+  const whatsappBaseUrl = getWhatsAppWebUrl(contact);
+  const whatsappWebUrl = getWhatsAppWebUrl(contact, text);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -332,14 +339,24 @@ export function MessageComposer({
     [text, onSaveAsFollowUp, onClearReply],
   );
 
+  const handleSendOnWhatsApp = useCallback(() => {
+    const url = getWhatsAppWebUrl(contact, text);
+    if (!url || !text.trim()) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, [contact, text]);
+
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === "Enter" && !e.shiftKey && enterSends) {
         e.preventDefault();
+        if (useWhatsAppFallbackBar) {
+          handleSendOnWhatsApp();
+          return;
+        }
         handleSend();
       }
     },
-    [handleSend, enterSends]
+    [handleSend, handleSendOnWhatsApp, enterSends, useWhatsAppFallbackBar]
   );
 
   const handleChange = useCallback(
@@ -726,6 +743,50 @@ export function MessageComposer({
             <Square className="h-4 w-4" />
           </Button>
         </div>
+      ) : useWhatsAppFallbackBar ? (
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              whatsappBaseUrl
+                ? t("whatsappWebPlaceholder")
+                : t("noPhoneForWhatsAppWeb")
+            }
+            disabled={!whatsappBaseUrl}
+            rows={1}
+            className={cn(
+              "min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50",
+              !whatsappBaseUrl && "cursor-not-allowed opacity-50"
+            )}
+          />
+          {text.trim() && whatsappWebUrl ? (
+            <a
+              href={whatsappWebUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                buttonVariants({ size: "default" }),
+                "h-10 shrink-0 gap-1.5 bg-primary px-3.5 text-primary-foreground hover:bg-primary/90"
+              )}
+            >
+              <ExternalLink className="h-4 w-4" />
+              <span>{t("sendOnWhatsApp")}</span>
+            </a>
+          ) : (
+            <Button
+              type="button"
+              disabled
+              title={!whatsappBaseUrl ? t("noPhoneForWhatsAppWeb") : undefined}
+              className="h-10 shrink-0 gap-1.5 bg-primary px-3.5 hover:bg-primary/90 disabled:opacity-40"
+            >
+              <ExternalLink className="h-4 w-4" />
+              <span>{t("sendOnWhatsApp")}</span>
+            </Button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-wrap items-end gap-2">
           {/* Action buttons. On mobile this group wraps to its own row
@@ -888,7 +949,7 @@ export function MessageComposer({
       {/* Hint sits outside the flex row so its height doesn't push
           `items-end` buttons below the textarea. Indented to line up
           under the textarea left edge. */}
-      {!draft && !recording && (
+      {!draft && !recording && !useWhatsAppFallbackBar && (
         <p className="mt-1 pl-1 text-[10px] text-muted-foreground sm:pl-[5.5rem]">
           {t("draftHint")}
         </p>

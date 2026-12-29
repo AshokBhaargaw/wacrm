@@ -410,6 +410,20 @@ describe('getWhatsAppWebUrl', () => {
     )
   })
 
+  it('includes an encoded prewritten message when text is provided', () => {
+    expect(
+      getWhatsAppWebUrl(
+        { phone: '917877238601' },
+        '  Hello, aap kal aa re ho na?\nSee you!  '
+      )
+    ).toBe(
+      'https://web.whatsapp.com/send?phone=917877238601&text=Hello%2C%20aap%20kal%20aa%20re%20ho%20na%3F%0ASee%20you!'
+    )
+    expect(getWhatsAppWebUrl({ phone: '917877238601' }, '   ')).toBe(
+      'https://web.whatsapp.com/send?phone=917877238601'
+    )
+  })
+
   it('returns null when the contact has no valid E.164 phone', () => {
     expect(getWhatsAppWebUrl({ phone: '' })).toBeNull()
     expect(getWhatsAppWebUrl({ phone: '123' })).toBeNull()
