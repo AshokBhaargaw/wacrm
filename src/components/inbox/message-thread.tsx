@@ -63,6 +63,11 @@ import {
   isTempMessage,
   newTempMessageId,
 } from "@/lib/inbox/optimistic-messages";
+import {
+  buildCacheKey,
+  readLruCacheItem,
+  writeLruCacheItem,
+} from "@/lib/cache/local-cache";
 
 const MESSAGE_PAGE_SIZE = 200;
 
@@ -181,6 +186,7 @@ export function MessageThread({
   const tScheduled = useTranslations("Inbox.scheduled");
 
   const { user } = useAuth();
+  const cacheScope = user?.id ?? null;
   const canSend = useCan("send-messages");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -347,7 +353,22 @@ export function MessageThread({
     let cancelled = false;
 
     (async () => {
-      setLoading(true);
+      let hasCached = false;
+      if (cacheScope && resyncToken === 0) {
+        const cached = readLruCacheItem<Message[]>(
+          buildCacheKey(cacheScope, "messages"),
+          conversationId,
+        );
+        if (cached && cached.length > 0) {
+          hasCached = true;
+          onMessagesLoadedRef.current(cached, conversationId);
+          setLoading(false);
+        }
+      }
+
+      if (!hasCached && resyncToken === 0) {
+        setLoading(true);
+      }
 
       const { data, error } = await supabase
         .from("messages")
@@ -368,6 +389,14 @@ export function MessageThread({
           hasOlder: newestPage.length === MESSAGE_PAGE_SIZE,
         });
         onMessagesLoadedRef.current(newestPage, conversationId);
+        if (cacheScope) {
+          writeLruCacheItem(
+            buildCacheKey(cacheScope, "messages"),
+            conversationId,
+            newestPage.filter((m) => !isTempMessage(m)).slice(-100),
+            25,
+          );
+        }
       }
 
       if (!cancelled) setLoading(false);
@@ -380,7 +409,7 @@ export function MessageThread({
     // the realtime channel reconnects or the tab regains focus —
     // realtime is best-effort and any message events sent while the WS
     // was disconnected or throttled are otherwise lost.
-  }, [conversationId, resyncToken]);
+  }, [conversationId, resyncToken, cacheScope]);
 
   const loadOlderMessages = useCallback(async () => {
     const oldest = messages.find((m) => !isTempMessage(m));

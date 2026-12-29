@@ -10,6 +10,13 @@ import {
 } from "@/lib/inbox/conversations";
 import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
 import { useRealtime } from "@/hooks/use-realtime";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  buildCacheKey,
+  readLocalCache,
+  writeLocalCache,
+  writeLruCacheItem,
+} from "@/lib/cache/local-cache";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
 import { MessageThread } from "@/components/inbox/message-thread";
@@ -20,6 +27,7 @@ import { cn } from "@/lib/utils";
 import {
   applyMessageUpdate,
   applyRealtimeInsert,
+  isTempMessage,
   mergeFetchedPage,
   prependOlderMessages,
 } from "@/lib/inbox/optimistic-messages";
@@ -46,6 +54,8 @@ export default function InboxPage() {
 
 function InboxPageInner() {
   const t = useTranslations("Inbox.page");
+  const { user } = useAuth();
+  const cacheScope = user?.id ?? null;
   const router = useRouter();
   const searchParams = useSearchParams();
   /**
@@ -213,13 +223,20 @@ function InboxPageInner() {
   // Check WhatsApp connection status on mount
   useEffect(() => {
     const checkConnection = async () => {
+      if (cacheScope) {
+        const cached = readLocalCache<boolean>(
+          buildCacheKey(cacheScope, "wa-connected"),
+        );
+        if (cached !== null) setWhatsappConnected(cached);
+      }
+
       const supabase = createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
-      const user = session?.user;
+      const sessionUser = session?.user;
 
-      if (!user) return;
+      if (!sessionUser) return;
 
       // whatsapp_config is one-row-per-account post-multi-user, so
       // the previous `.eq('user_id', user.id)` would miss the row
@@ -230,11 +247,14 @@ function InboxPageInner() {
       const { data: profile } = await supabase
         .from("profiles")
         .select("account_id")
-        .eq("user_id", user.id)
+        .eq("user_id", sessionUser.id)
         .maybeSingle();
       const accountId = profile?.account_id as string | undefined;
       if (!accountId) {
         setWhatsappConnected(false);
+        if (cacheScope) {
+          writeLocalCache(buildCacheKey(cacheScope, "wa-connected"), false);
+        }
         return;
       }
 
@@ -244,11 +264,37 @@ function InboxPageInner() {
         .eq("account_id", accountId)
         .maybeSingle();
 
-      setWhatsappConnected(data?.status === "connected");
+      const connected = data?.status === "connected";
+      setWhatsappConnected(connected);
+      if (cacheScope) {
+        writeLocalCache(buildCacheKey(cacheScope, "wa-connected"), connected);
+      }
     };
 
     checkConnection();
-  }, []);
+  }, [cacheScope]);
+
+  // Keep cached messages for the active conversation warm after realtime inserts
+  // or sends so switching pages and coming back shows the latest thread instantly.
+  useEffect(() => {
+    if (!cacheScope || !activeConversation?.id || messages.length === 0) return;
+    const convId = activeConversation.id;
+    const real = messages
+      .filter((m) => m.conversation_id === convId && !isTempMessage(m))
+      .slice(-100);
+    if (real.length > 0) {
+      writeLruCacheItem(buildCacheKey(cacheScope, "messages"), convId, real, 25);
+    }
+  }, [cacheScope, activeConversation?.id, messages]);
+
+  const conversationsLoadedOnceRef = useRef(false);
+  useEffect(() => {
+    if (!cacheScope || !conversationsLoadedOnceRef.current) return;
+    writeLocalCache(
+      buildCacheKey(cacheScope, "conversations"),
+      conversations.slice(0, 200),
+    );
+  }, [cacheScope, conversations]);
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
@@ -432,6 +478,7 @@ function InboxPageInner() {
 
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
+      conversationsLoadedOnceRef.current = true;
       setConversations(loaded);
       // Resolve a pending deep-link here rather than in an effect — this
       // is an event handler, so the setState calls below are allowed by

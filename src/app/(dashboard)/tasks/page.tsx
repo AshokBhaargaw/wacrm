@@ -26,6 +26,11 @@ import {
   type QuickDuePreset,
   type TaskTabFilter,
 } from "@/lib/tasks/time";
+import {
+  buildCacheKey,
+  readLocalCache,
+  writeLocalCache,
+} from "@/lib/cache/local-cache";
 import { FollowUpSuggestions } from "@/components/tasks/follow-up-suggestions";
 import { FollowUpTypeSelector } from "@/components/tasks/follow-up-type-selector";
 import type { Task } from "@/types";
@@ -118,9 +123,19 @@ export default function TasksPage() {
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [busyTaskIds, setBusyTaskIds] = useState<Set<string>>(new Set());
+  const hydratedTasksCacheRef = useRef(false);
 
   const loadTasks = useCallback(async () => {
     if (!accountId) return;
+    const cacheKey = buildCacheKey(accountId, "tasks");
+    if (!hydratedTasksCacheRef.current) {
+      hydratedTasksCacheRef.current = true;
+      const cached = readLocalCache<Task[]>(cacheKey);
+      if (cached) {
+        setTasks(cached);
+        setLoading(false);
+      }
+    }
     try {
       const res = await fetch("/api/tasks", { cache: "no-store" });
       const json = (await res.json().catch(() => null)) as {
@@ -128,13 +143,15 @@ export default function TasksPage() {
         error?: string;
       } | null;
       if (!res.ok) {
-        setError(json?.error ?? t("loadFailed"));
+        setError((prev) => (prev ? prev : json?.error ?? t("loadFailed")));
         return;
       }
-      setTasks(json?.tasks ?? []);
+      const nextTasks = json?.tasks ?? [];
+      setTasks(nextTasks);
+      writeLocalCache(cacheKey, nextTasks);
       setError(null);
     } catch {
-      setError(t("loadFailed"));
+      setError((prev) => (prev ? prev : t("loadFailed")));
     } finally {
       setLoading(false);
     }
@@ -244,15 +261,22 @@ export default function TasksPage() {
     });
   }, []);
 
-  const handleSaved = useCallback((saved: Task) => {
-    setTasks((prev) => {
-      const idx = prev.findIndex((item) => item.id === saved.id);
-      if (idx === -1) return [saved, ...prev];
-      const next = [...prev];
-      next[idx] = saved;
-      return next;
-    });
-  }, []);
+  const handleSaved = useCallback(
+    (saved: Task) => {
+      setTasks((prev) => {
+        const idx = prev.findIndex((item) => item.id === saved.id);
+        const next =
+          idx === -1
+            ? [saved, ...prev]
+            : prev.map((item, i) => (i === idx ? saved : item));
+        if (accountId) {
+          writeLocalCache(buildCacheKey(accountId, "tasks"), next);
+        }
+        return next;
+      });
+    },
+    [accountId],
+  );
 
   function applyQuickPreset(preset: QuickDuePreset) {
     const local = toLocalDateTimeInputs(computeQuickDueDate(preset));
@@ -451,7 +475,13 @@ export default function TasksPage() {
         toast.error(json?.error ?? t("actions.deleteFailed"));
         return;
       }
-      setTasks((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      setTasks((prev) => {
+        const next = prev.filter((item) => item.id !== deleteTarget.id);
+        if (accountId) {
+          writeLocalCache(buildCacheKey(accountId, "tasks"), next);
+        }
+        return next;
+      });
       toast.success(t("actions.deletedToast"));
       setDeleteTarget(null);
     } catch {
@@ -459,7 +489,7 @@ export default function TasksPage() {
     } finally {
       setDeleting(false);
     }
-  }, [deleteTarget, t]);
+  }, [accountId, deleteTarget, t]);
 
   const pushSupported = notifyPermission !== "unsupported";
   const pushActive = notifyEnabled && notifyPermission === "granted";

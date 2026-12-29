@@ -63,6 +63,21 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle, getWhatsAppWebUrl } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
+import {
+  buildCacheKey,
+  readLocalCache,
+  readLruCacheItem,
+  writeLocalCache,
+  writeLruCacheItem,
+} from "@/lib/cache/local-cache";
+
+interface CachedContactSidebarData {
+  deals: Deal[];
+  notes: ContactNote[];
+  contactTasks: Task[];
+  tags: (Tag & { contact_tag_id: string })[];
+  allTags: Tag[];
+}
 
 const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
   { label: "Open", value: "open", color: "text-primary" },
@@ -96,6 +111,7 @@ export function ContactSidebar({
   const tThread = useTranslations("Inbox.messageThread");
 
   const { accountId, accountRole, user } = useAuth();
+  const cacheScope = user?.id ?? null;
   const { getPresence, getRow, now } = usePresence();
   const canManageContactTags = accountRole ? canSendMessages(accountRole) : false;
   const [copied, setCopied] = useState(false);
@@ -120,6 +136,20 @@ export function ContactSidebar({
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
+
+    if (cacheScope) {
+      const cached = readLruCacheItem<CachedContactSidebarData>(
+        buildCacheKey(cacheScope, "contact-sidebar"),
+        contact.id,
+      );
+      if (cached) {
+        setDeals(cached.deals);
+        setNotes(cached.notes);
+        setContactTasks(cached.contactTasks);
+        setTags(cached.tags);
+        setAllTags(cached.allTags);
+      }
+    }
 
     const supabase = createClient();
 
@@ -148,20 +178,40 @@ export function ContactSidebar({
       supabase.from("tags").select("*").order("name"),
     ]);
 
-    if (dealsRes.data) setDeals(dealsRes.data);
-    if (notesRes.data) setNotes(notesRes.data);
-    if (tasksRes.data) setContactTasks(tasksRes.data as Task[]);
-    if (allTagsRes.data) setAllTags(allTagsRes.data as Tag[]);
-    if (tagsRes.data) {
-      const mapped = tagsRes.data
-        .filter((ct: Record<string, unknown>) => ct.tags)
-        .map((ct: Record<string, unknown>) => ({
-          ...(ct.tags as Tag),
-          contact_tag_id: ct.id as string,
-        }));
-      setTags(mapped);
+    const nextDeals = (dealsRes.data as Deal[] | null) ?? null;
+    const nextNotes = (notesRes.data as ContactNote[] | null) ?? null;
+    const nextTasks = (tasksRes.data as Task[] | null) ?? null;
+    const nextAllTags = (allTagsRes.data as Tag[] | null) ?? null;
+    const nextMappedTags = tagsRes.data
+      ? tagsRes.data
+          .filter((ct: Record<string, unknown>) => ct.tags)
+          .map((ct: Record<string, unknown>) => ({
+            ...(ct.tags as Tag),
+            contact_tag_id: ct.id as string,
+          }))
+      : null;
+
+    if (nextDeals) setDeals(nextDeals);
+    if (nextNotes) setNotes(nextNotes);
+    if (nextTasks) setContactTasks(nextTasks);
+    if (nextAllTags) setAllTags(nextAllTags);
+    if (nextMappedTags) setTags(nextMappedTags);
+
+    if (cacheScope && nextDeals && nextNotes && nextTasks && nextMappedTags && nextAllTags) {
+      writeLruCacheItem<CachedContactSidebarData>(
+        buildCacheKey(cacheScope, "contact-sidebar"),
+        contact.id,
+        {
+          deals: nextDeals,
+          notes: nextNotes,
+          contactTasks: nextTasks,
+          tags: nextMappedTags,
+          allTags: nextAllTags,
+        },
+        25,
+      );
     }
-  }, [contact]);
+  }, [contact, cacheScope]);
 
   // Load on contact change. setContactData/setTags run inside async
   // Supabase callbacks, not synchronously in the effect body.
@@ -173,22 +223,32 @@ export function ContactSidebar({
   useEffect(() => {
     let cancelled = false;
     const supabase = createClient();
-    supabase
-      .from("profiles")
-      .select("*")
-      .order("full_name")
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          console.error("Failed to fetch profiles:", error);
-          return;
-        }
-        setProfiles((data as Profile[]) ?? []);
-      });
+    (async () => {
+      if (cacheScope) {
+        const cachedProfiles = readLocalCache<Profile[]>(
+          buildCacheKey(cacheScope, "profiles"),
+        );
+        if (cachedProfiles) setProfiles(cachedProfiles);
+      }
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .order("full_name");
+      if (cancelled) return;
+      if (error) {
+        console.error("Failed to fetch profiles:", error);
+        return;
+      }
+      const rows = (data as Profile[]) ?? [];
+      setProfiles(rows);
+      if (cacheScope) {
+        writeLocalCache(buildCacheKey(cacheScope, "profiles"), rows);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [profilesVersion]);
+  }, [profilesVersion, cacheScope]);
 
   const handleStatusChange = useCallback(
     async (status: ConversationStatus) => {

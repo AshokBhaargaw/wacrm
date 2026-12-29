@@ -13,6 +13,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
+import { clearAllLocalCaches } from "@/lib/cache/local-cache";
 import {
   canEditSettings as canEditSettingsFor,
   canManageMembers as canManageMembersFor,
@@ -368,6 +369,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setAccount(null);
         setProfileLoading(false);
+        clearAllLocalCaches();
       }
 
       setLoading(false);
@@ -383,6 +385,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const supabase = createClient();
     await supabase.auth.signOut();
+    clearAllLocalCaches();
     setUser(null);
     setProfile(null);
     setAccount(null);

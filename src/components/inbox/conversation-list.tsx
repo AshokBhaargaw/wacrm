@@ -2,6 +2,12 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  buildCacheKey,
+  readLocalCache,
+  writeLocalCache,
+} from "@/lib/cache/local-cache";
 import {
   CONVERSATION_SELECT,
   matchesContactFilters,
@@ -55,6 +61,9 @@ export function ConversationList({
   initialFilter = "all",
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
+  const { user } = useAuth();
+  const cacheScope = user?.id ?? null;
+  const hydratedCacheRef = useRef(false);
   
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
     { label: t("filterAll"), value: "all" },
@@ -105,6 +114,17 @@ export function ConversationList({
     let cancelled = false;
 
     (async () => {
+      if (cacheScope && !hydratedCacheRef.current) {
+        hydratedCacheRef.current = true;
+        const cached = readLocalCache<Conversation[]>(
+          buildCacheKey(cacheScope, "conversations"),
+        );
+        if (cached && cached.length > 0) {
+          onConversationsLoadedRef.current(cached);
+          setLoading(false);
+        }
+      }
+
       const { data, error } = await supabase
         .from("conversations")
         .select(CONVERSATION_SELECT)
@@ -124,7 +144,14 @@ export function ConversationList({
         return;
       }
 
-      onConversationsLoadedRef.current(normalizeConversations(data ?? []));
+      const normalized = normalizeConversations(data ?? []);
+      onConversationsLoadedRef.current(normalized);
+      if (cacheScope) {
+        writeLocalCache(
+          buildCacheKey(cacheScope, "conversations"),
+          normalized.slice(0, 200),
+        );
+      }
       setLoading(false);
     })();
 
@@ -134,7 +161,7 @@ export function ConversationList({
     // `resyncToken` is included so the parent can force a refetch when
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken]);
+  }, [resyncToken, cacheScope]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
@@ -142,13 +169,24 @@ export function ConversationList({
     const supabase = createClient();
     let cancelled = false;
     (async () => {
+      if (cacheScope) {
+        const cachedTags = readLocalCache<Tag[]>(
+          buildCacheKey(cacheScope, "tags"),
+        );
+        if (cachedTags) setTags(cachedTags);
+      }
       const { data } = await supabase.from("tags").select("*").order("name");
-      if (!cancelled && data) setTags(data as Tag[]);
+      if (!cancelled && data) {
+        setTags(data as Tag[]);
+        if (cacheScope) {
+          writeLocalCache(buildCacheKey(cacheScope, "tags"), data);
+        }
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [cacheScope]);
 
   // Company options are derived from the loaded conversations — there's no
   // separate companies table, and only companies with a live conversation
